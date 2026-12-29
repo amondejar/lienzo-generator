@@ -1,0 +1,16 @@
+@* Encima del formulario: que se ha enviado bien, o lo que falla y no se puede enseñar junto a un campo. *@
+@if (Respuesta?.General(Campos) is { } fallo)
+{
+    <RadzenAlert AlertStyle="AlertStyle.Danger" Variant="Variant.Flat" AllowClose="false" Text="@fallo" />
+}
+else if (Respuesta is null && Hecho)
+{
+    <RadzenAlert AlertStyle="AlertStyle.Success" Variant="Variant.Flat" AllowClose="false" Text="@Mensaje" />
+}
+
+@code {
+    [Parameter] public Respuesta? Respuesta { get; set; }
+    [Parameter] public bool Hecho { get; set; }
+    [Parameter] public string Mensaje { get; set; } = "Hecho.";
+    [Parameter] public string[] Campos { get; set; } = [];
+}

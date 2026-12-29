@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "sesion": "gateway",
+  "servicios": [
+    {
+      "nombre": "Catalog",
+      "entidades": [
+        {
+          "nombre": "Product",
+          "etiqueta": "Producto",
+          "plural": "Productos",
+          "ruta": "/api/v1/products",
+          "titulo": "name",
+          "publica": true,
+          "buscar": true,
+          "orden": ["name", "price"],
+          "campos": [
+            { "nombre": "name", "etiqueta": "Nombre", "tipo": "texto", "obligatorio": true, "largoMaximo": 100, "ejemplos": ["Aceite temprano 500 ml", "Aceite picual 5 l", "Vinagre de Jerez"] },
+            { "nombre": "description", "etiqueta": "Descripción", "tipo": "textoLargo", "ejemplos": ["De la primera cosecha de octubre, afrutado y un poco picante.", "Para todos los días: aguanta bien la fritura.", "Envejecido dos años en roble."] },
+            { "nombre": "price", "etiqueta": "Precio", "tipo": "decimal", "obligatorio": true, "minimo": 0, "ejemplos": ["12.5", "38", "7.9"] },
+            { "nombre": "createdAt", "etiqueta": "Alta", "tipo": "fechaHora", "soloLectura": true }
+          ]
+        }
+      ]
+    },
+    {
+      "nombre": "Orders",
+      "entidades": [
+        {
+          "nombre": "Order",
+          "etiqueta": "Pedido",
+          "plural": "Pedidos",
+          "ruta": "/api/v1/orders",
+          "titulo": "number",
+          "buscar": true,
+          "acciones": ["crear", "cambiar", "borrar"],
+          "orden": ["number", "total", "createdAt"],
+          "campos": [
+            { "nombre": "number", "etiqueta": "Número", "tipo": "texto", "obligatorio": true, "largoMaximo": 200, "ejemplos": ["A-1042", "A-1043", "A-1057"] },
+            { "nombre": "address", "etiqueta": "Dirección", "tipo": "texto", "obligatorio": true, "largoMaximo": 200, "ejemplos": ["Calle Ejemplo 1, Jaén", "Avenida Ejemplo 22, Úbeda", "Plaza Ejemplo 3, Baeza"] },
+            { "nombre": "total", "etiqueta": "Total", "tipo": "decimal", "obligatorio": true, "minimo": 0.01, "ejemplos": ["37.5", "12", "76"] },
+            { "nombre": "status", "etiqueta": "Estado", "tipo": "opcion", "obligatorio": true, "inicial": "Placed", "opciones": [{ "valor": "Placed", "nombre": "Por confirmar" }, { "valor": "Confirmed", "nombre": "Confirmado" }] },
+            { "nombre": "customerEmail", "etiqueta": "Correo del cliente", "tipo": "texto", "formato": "correo", "obligatorio": true, "deSesion": "email", "ejemplos": ["ana@example.com"] },
+            { "nombre": "createdAt", "etiqueta": "Fecha", "tipo": "fechaHora", "soloLectura": true }
+          ],
+          "roles": { "Confirm": ["employee"] },
+          "operaciones": [
+            { "nombre": "Confirm", "etiqueta": "Confirmar", "ruta": "confirm", "campos": [], "si": { "campo": "status", "valores": ["Placed"] } }
+          ]
+        }
+      ]
+    }
+  ]
+}

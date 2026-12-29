@@ -31,12 +31,15 @@
                     <div class="proyecto">
                     <a class="hoja" href="editar/@p.Id" data-enhance-nav="false">
                         <span class="mini"><iframe src="miniatura/@p.Id" tabindex="-1" aria-hidden="true" loading="lazy"></iframe></span>
-                        <b>@p.Nombre</b><small>@p.Modificado.ToString("d 'de' MMMM, H:mm", CultureInfo.GetCultureInfo("es-ES"))</small>
+                        <b>@p.Nombre</b><small>@(p.Id == Almacen.IdEnlazado ? $"En {Almacen.CarpetaWeb}, " : "")@p.Modificado.ToString("d 'de' MMMM, H:mm", CultureInfo.GetCultureInfo("es-ES"))</small>
                     </a>
+                    @if (p.Id != Almacen.IdEnlazado)
+                    {
                     <form method="post" @formname="@($"apartar-{p.Id}")" @onsubmit="@(() => Apartar(p.Id))">
                         <AntiforgeryToken />
                         <button type="submit" title="Mover a la papelera" aria-label="Mover @p.Nombre a la papelera"><RadzenIcon Icon="delete" /></button>
                     </form>
+                    }
                     </div>
                 }
             </div>
@@ -63,12 +66,11 @@
 
     void Crear()
     {
-        var plantilla = Plantillas.Paginas.FirstOrDefault(p => p.Clave == Clave);
-        if (plantilla.Crear is null) return;
+        if (Plantillas.Paginas.FirstOrDefault(p => p.Clave == Clave) is not { } plantilla) return;
         var nombre = plantilla.Clave == "blanco" ? "Mi web" : plantilla.Nombre;
         var usados = proyectos.Select(p => p.Nombre).ToHashSet();
         var libre = nombre;
         for (var i = 2; usados.Contains(libre); i++) libre = $"{nombre} {i}";
-        Navegacion.NavigateTo($"editar/{Almacen.Crear(plantilla.Crear(libre))}");
+        Navegacion.NavigateTo($"editar/{Almacen.Crear(plantilla.Crear(libre), plantilla.Datos?.Invoke())}");
     }
 }

@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace Lienzo.Nucleo;
 
-public enum TipoValor { Texto, TextoLargo, Opcion, SiNo, Numero, Enlace, Imagen, Icono, Dato, Ancla, Color, Medida }
+public enum TipoValor { Texto, TextoLargo, Opcion, SiNo, Numero, Enlace, Imagen, Icono, Dato, Ancla, Color, Medida, Ruta, Entidad, Campo, Accion, Orden }
 
 public sealed record Opcion(string Valor, string Nombre);
 
@@ -17,6 +17,10 @@ public sealed record DefBloque(
     IReadOnlyList<DefValor> Props, IReadOnlyList<DefValor> Estilos,
     bool Contenedor = false, bool EnFila = false,
     string? SoloDentroDe = null, string? SoloContiene = null, string? PropTexto = null);
+
+/// <param name="NuncaEn">Bloques que no pueden rodearlo, ni de cerca ni de lejos.</param>
+/// <param name="Necesita">Alguno de estos bloques tiene que rodearlo.</param>
+public sealed record ReglaBloque(string[] NuncaEn, string[] Necesita);
 
 /// <summary>Los bloques que existen y lo que se puede cambiar en cada uno. Lienzo, panel, código e IA parten de aquí.</summary>
 public static partial class Catalogo
@@ -51,11 +55,26 @@ public static partial class Catalogo
         TextoAlineado = Enum("TextAlign", "Alineación", "TextAlign",
             "Left", "Izquierda", "Center", "Centro", "Right", "Derecha"),
         Dato = new("Dato", "Nombre del dato", TipoValor.Dato),
-        Etiqueta = new("Text", "Etiqueta", TipoValor.Texto);
+        Etiqueta = new("Text", "Etiqueta", TipoValor.Texto),
+        Obligatorio = new("Obligatorio", "Es obligatorio", TipoValor.SiNo),
+        Datos = new("Datos", "Datos de", TipoValor.Entidad);
+
+    static readonly DefValor[] AspectoBoton =
+    [
+        new("Icon", "Icono", TipoValor.Icono),
+        Enum("ButtonStyle", "Color", "ButtonStyle", Colores), Enum("Variant", "Aspecto", "Variant", Variantes),
+        Enum("Size", "Tamaño", "ButtonSize", "Small", "Pequeño", "Medium", "Medio", "Large", "Grande"),
+    ];
 
     public static readonly IReadOnlyList<DefBloque> Todos =
     [
-        new(Documento.TipoRaiz, "Página", "web", "", [], [], Contenedor: true),
+        new(Documento.TipoRaiz, "Web", "language", "", [], [], Contenedor: true, SoloContiene: Documento.Pagina),
+        new(Documento.Pagina, "Página", "web", "",
+            [new("Titulo", "Título de la pestaña", TipoValor.Texto), new("Descripcion", "Descripción para buscadores", TipoValor.TextoLargo),
+             new("Ruta", "Dirección", TipoValor.Ruta), new("SoloSesion", "Solo para quien ha entrado", TipoValor.SiNo)],
+            [], Contenedor: true, SoloDentroDe: Documento.TipoRaiz, SoloContiene: "Seccion"),
+        new(Documento.Cabecera, "Cabecera", "toolbar", "", [], [], Contenedor: true, SoloContiene: "Seccion"),
+        new(Documento.Pie, "Pie", "call_to_action", "", [], [], Contenedor: true, SoloContiene: "Seccion"),
 
         new("Seccion", "Sección", "view_agenda", "Estructura",
             [Alinear, Separacion, new("id", "Nombre para enlaces (#)", TipoValor.Ancla)],
@@ -93,9 +112,7 @@ public static partial class Catalogo
             [Color, AnchoMaximo], PropTexto: "Text"),
         new("Boton", "Botón", "smart_button", "Contenido",
             [new("Text", "Texto", TipoValor.Texto), new("Enlace", "Al pulsar, ir a", TipoValor.Enlace),
-             new("Icon", "Icono", TipoValor.Icono),
-             Enum("ButtonStyle", "Color", "ButtonStyle", Colores), Enum("Variant", "Aspecto", "Variant", Variantes),
-             Enum("Size", "Tamaño", "ButtonSize", "Small", "Pequeño", "Medium", "Medio", "Large", "Grande")],
+             .. AspectoBoton],
             [Redondeo], PropTexto: "Text"),
         new("Enlace", "Enlace", "link", "Contenido",
             [new("Text", "Texto", TipoValor.Texto), new("Path", "Ir a", TipoValor.Enlace), new("Icon", "Icono", TipoValor.Icono)],
@@ -113,20 +130,52 @@ public static partial class Catalogo
              new("IsPill", "Forma de píldora", TipoValor.SiNo)], [], PropTexto: "Text"),
         new("Aviso", "Aviso", "info", "Contenido",
             [new("Title", "Título", TipoValor.Texto), new("Text", "Texto", TipoValor.TextoLargo),
-             Enum("AlertStyle", "Color", "AlertStyle", Colores), Enum("Variant", "Aspecto", "Variant", Variantes),
-             new("AllowClose", "Se puede cerrar", TipoValor.SiNo)], [], PropTexto: "Text"),
+             Enum("AlertStyle", "Color", "AlertStyle", Colores), Enum("Variant", "Aspecto", "Variant", Variantes)], [], PropTexto: "Text"),
         new("Separador", "Línea", "horizontal_rule", "Contenido", [], [Color]),
 
-        new("CampoTexto", "Campo de texto", "input", "Formulario", [Etiqueta, Dato], []),
-        new("AreaTexto", "Texto largo", "text_fields", "Formulario", [Etiqueta, Dato], []),
-        new("Fecha", "Fecha", "calendar_month", "Formulario", [Etiqueta, Dato], []),
-        new("Casilla", "Casilla", "check_box", "Formulario", [Etiqueta, Dato], [], PropTexto: "Text"),
+        new("Formulario", "Formulario", "dynamic_form", "Formulario",
+            [Datos, new("Accion", "Al enviar", TipoValor.Accion), new("AlTerminar", "Después, ir a", TipoValor.Enlace),
+             new("Mensaje", "Si se queda en la página, decir", TipoValor.Texto), Separacion, Alinear], [], Contenedor: true),
+        new("CampoTexto", "Campo de texto", "input", "Formulario", [Etiqueta, Dato, Obligatorio], [], PropTexto: "Text"),
+        new("AreaTexto", "Texto largo", "text_fields", "Formulario", [Etiqueta, Dato, Obligatorio], [], PropTexto: "Text"),
+        new("Numero", "Número", "pin", "Formulario", [Etiqueta, Dato, Obligatorio], [], PropTexto: "Text"),
+        new("Fecha", "Fecha", "calendar_month", "Formulario", [Etiqueta, Dato, Obligatorio], [], PropTexto: "Text"),
+        new("Opcion", "Lista de opciones", "arrow_drop_down_circle", "Formulario",
+            [Etiqueta, Dato, new("Opciones", "Opciones, una por línea", TipoValor.TextoLargo), Obligatorio], [], PropTexto: "Text"),
+        new("Casilla", "Casilla", "check_box", "Formulario", [Etiqueta, Dato, Obligatorio], [], PropTexto: "Text"),
+
+        new("Lista", "Lista", "view_list", "Datos",
+            [Datos, Enum("Columnas", "En pantalla grande", "", "1", "Uno debajo de otro", "2", "De dos en dos", "3", "De tres en tres", "4", "De cuatro en cuatro"),
+             Separacion, new("Orden", "Ordenar por", TipoValor.Orden), new("PorPagina", "Cuántos por página", TipoValor.Numero, Min: 1, Max: 50),
+             new("Buscar", "Con buscador", TipoValor.SiNo), new("Relacion", "Solo los de esta ficha, por", TipoValor.Campo),
+             new("SinDatos", "Si no hay ninguno, decir", TipoValor.Texto)], [], Contenedor: true),
+        new("Ficha", "Ficha", "badge", "Datos",
+            [Datos, new("NoExiste", "Si no existe, decir", TipoValor.Texto), Separacion, Alinear], [], Contenedor: true),
+        new("Operacion", "Botón de operación", "task_alt", "Datos",
+            [new("Text", "Texto", TipoValor.Texto), new("Accion", "Al pulsar", TipoValor.Accion), new("Preguntar", "Preguntar antes", TipoValor.Texto),
+             new("AlTerminar", "Después, ir a", TipoValor.Enlace), .. AspectoBoton], [], PropTexto: "Text"),
+        new("Sesion", "Entrar y salir", "account_circle", "Datos",
+            [new("Text", "Texto para entrar", TipoValor.Texto), new("TextoSalir", "Texto para salir", TipoValor.Texto), new("VerNombre", "Enseñar quién ha entrado", TipoValor.SiNo)], [Color], PropTexto: "Text"),
     ];
 
     static readonly Dictionary<string, DefBloque> PorTipo = Todos.ToDictionary(d => d.Tipo);
 
     public static DefBloque? Buscar(string tipo) => PorTipo.GetValueOrDefault(tipo);
     public static DefBloque De(Bloque b) => PorTipo[b.Tipo];
+
+    static readonly string[] Zonas = [Documento.Cabecera, Documento.Pie];
+    static readonly Dictionary<string, ReglaBloque> Reglas = new()
+    {
+        ["Formulario"] = new(["Formulario", "Lista"], []),
+        ["Lista"] = new(["Lista", "Formulario", .. Zonas], []),
+        ["Ficha"] = new(["Ficha", "Lista", "Formulario", .. Zonas], []),
+        ["Operacion"] = new(["Formulario"], ["Lista", "Ficha"]),
+    };
+    static readonly ReglaBloque ReglaCampo = new(["Lista"], ["Formulario"]), SinReglas = new([], []);
+
+    public static bool EsCampo(string tipo) => tipo is "CampoTexto" or "AreaTexto" or "Numero" or "Fecha" or "Opcion" or "Casilla";
+    public static bool EsZona(string tipo) => tipo is Documento.TipoRaiz or Documento.Pagina or Documento.Cabecera or Documento.Pie;
+    public static ReglaBloque Regla(string tipo) => EsCampo(tipo) ? ReglaCampo : Reglas.GetValueOrDefault(tipo, SinReglas);
 
     /// <summary>Muestra de colores del tema: cambian solos al cambiar de tema.</summary>
     public static readonly IReadOnlyList<Opcion> ColoresTema = O(
@@ -140,13 +189,23 @@ public static partial class Catalogo
         "humanistic", "Humanista", "standard", "Estándar", "material", "Material", "software", "Software", "default", "Clásico",
         "humanistic-dark", "Humanista oscuro", "standard-dark", "Estándar oscuro", "material-dark", "Material oscuro", "software-dark", "Software oscuro", "dark", "Clásico oscuro");
 
+    /// <summary>Si un tipo de bloque puede ir directamente dentro de otro.</summary>
     public static bool Acepta(string padre, string hijo)
     {
-        if (Buscar(padre) is not { Contenedor: true } p || Buscar(hijo) is not { } h || hijo == Documento.TipoRaiz) return false;
+        if (Buscar(padre) is not { Contenedor: true } p || Buscar(hijo) is not { } h) return false;
         if (p.SoloContiene is { } solo && solo != hijo) return false;
         if (h.SoloDentroDe is { } dentro && dentro != padre) return false;
         // Las secciones son franjas de la página; lo demás siempre va dentro de una sección.
-        return (hijo == "Seccion") == (padre == Documento.TipoRaiz);
+        return hijo is not (Documento.TipoRaiz or Documento.Cabecera or Documento.Pie) && (hijo == "Seccion") == (padre is Documento.Pagina or Documento.Cabecera or Documento.Pie);
+    }
+
+    /// <summary>Por qué un bloque no puede estar rodeado de esos otros, o null si puede.</summary>
+    public static string? Impedimento(string tipo, IReadOnlyCollection<string> alrededor)
+    {
+        var regla = Regla(tipo);
+        string Nombre(string t) => Buscar(t)!.Nombre;
+        if (regla.NuncaEn.FirstOrDefault(alrededor.Contains) is { } malo) return $"{Nombre(tipo)} no puede ir dentro de {Nombre(malo)}.";
+        return regla.Necesita.Length == 0 || regla.Necesita.Any(alrededor.Contains) ? null : $"{Nombre(tipo)} tiene que ir dentro de {string.Join(" o ", regla.Necesita.Select(Nombre))}.";
     }
 
     /// <summary>Devuelve null si el valor es válido, o el motivo si no lo es.</summary>
@@ -163,6 +222,10 @@ public static partial class Catalogo
             TipoValor.Icono => ReIcono().IsMatch(valor) ? null : "El nombre del icono solo lleva minúsculas, números y guion bajo.",
             TipoValor.Dato => ReDato().IsMatch(valor) ? null : "Empieza por una letra y usa solo letras sin acento y números.",
             TipoValor.Ancla => ReAncla().IsMatch(valor) ? null : "Usa minúsculas sin acento, números y guiones, empezando por una letra.",
+            TipoValor.Ruta => RutaValida(valor) ? null : "Empieza por / y usa minúsculas sin acento, números y guiones: /contacto. Para la página de un elemento, termina en {id}: /pedidos/{id}.",
+            TipoValor.Entidad => ReEntidad().IsMatch(valor) ? null : "Se escribe Servicio.Entidad.",
+            TipoValor.Campo or TipoValor.Accion => ReDato().IsMatch(valor) ? null : "Ese nombre no es válido.",
+            TipoValor.Orden => ReOrden().IsMatch(valor) ? null : "Es el nombre de un campo, con - delante para el orden inverso.",
             TipoValor.Color => ReColor().IsMatch(valor) ? null : "No reconozco ese color.",
             TipoValor.Medida => def.Opciones?.Any(o => o.Valor == valor) == true || ReMedida().IsMatch(valor) ? null : "Usa una medida como 24px, 2rem o 50%.",
             _ => null,
@@ -178,10 +241,13 @@ public static partial class Catalogo
     }
 
     [GeneratedRegex(@"\A[a-z0-9_]{1,60}\z")] private static partial Regex ReIcono();
-    [GeneratedRegex(@"\A[A-Za-z][A-Za-z0-9]{0,40}\z")] private static partial Regex ReDato();
+    [GeneratedRegex(@"\A[A-Za-z][A-Za-z0-9]{0,79}\z")] private static partial Regex ReDato();
     [GeneratedRegex(@"\A[a-z][a-z0-9-]{0,40}\z")] private static partial Regex ReAncla();
     [GeneratedRegex(@"\A(#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|var\(--rz-[a-z0-9-]+\)|rgba?\([0-9., %]+\)|transparent)\z")] private static partial Regex ReColor();
     [GeneratedRegex(@"\A(0|\d{1,4}(\.\d{1,3})?(px|rem|em|%|vh|vw))\z")] private static partial Regex ReMedida();
-    [GeneratedRegex(@"\A/([a-z0-9-]+(/[a-z0-9-]+)*)?\z")] private static partial Regex ReRuta();
-    public static bool RutaValida(string ruta) => ReRuta().IsMatch(ruta);
+    [GeneratedRegex(@"\A/([a-z0-9-]+(/[a-z0-9-]+)*(/\{id\})?)?\z")] private static partial Regex ReRuta();
+    [GeneratedRegex(@"\A[A-Za-z][A-Za-z0-9]{0,79}\.[A-Za-z][A-Za-z0-9]{0,79}\z")] private static partial Regex ReEntidad();
+    [GeneratedRegex(@"\A-?[A-Za-z][A-Za-z0-9]{0,79}\z")] private static partial Regex ReOrden();
+    // Las que atiende el gateway o el propio servidor no pueden ser páginas.
+    public static bool RutaValida(string ruta) => ReRuta().IsMatch(ruta) && ruta.Length <= 200 && ruta.Split('/')[1] is not ("bff" or "api" or "backoffice" or "lienzo" or "imagenes");
 }

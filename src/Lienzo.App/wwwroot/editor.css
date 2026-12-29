@@ -67,6 +67,31 @@ button.boton { background: var(--papel); cursor: pointer; }
 .capa:hover { background: var(--mesa-clara); }
 .capa.activa { background: #fbe4ec; }
 
+.zona { font-size: 13px; font-weight: 600; color: var(--tinta-suave); padding: 12px 14px 2px; }
+.zona + .nota.sola { padding: 4px 14px 10px; }
+.ver-pagina { height: 32px; max-width: 190px; min-width: 0; border: 1px solid var(--raya); border-radius: 4px; background: var(--papel); font: inherit; color: inherit; padding: 0 6px; text-overflow: ellipsis; }
+.paginas { list-style: none; padding: 0; display: grid; gap: 2px; margin: 0 -8px; }
+.paginas li { border-radius: 6px; }
+.paginas li.activa { background: var(--mesa-clara); }
+.pagina { width: 100%; display: flex; align-items: center; gap: 10px; border: 0; background: none; text-align: left; padding: 7px 8px; border-radius: 6px; cursor: pointer; min-width: 0; }
+.pagina:hover { background: var(--mesa-clara); }
+.pagina .rzi { font-size: 19px; color: var(--tapete); flex: none; }
+.pagina span { min-width: 0; }
+.pagina b, .pagina small { display: block; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pagina b { font-weight: 600; }
+.pagina small { color: var(--tinta-suave); font-size: 13px; }
+.paginas .acciones { gap: 0; padding: 0 4px 4px; }
+.paginas .suelto:hover { background: #dfe7e3; }
+form.grupo .acciones { margin-top: 10px; }
+.grupo > h2 small { font-weight: 400; color: var(--tinta-suave); }
+.nota.datos { font-size: 13px; margin: -4px 0 10px; }
+.rejilla-bloques + .boton { margin-top: 10px; width: 100%; }
+.grupo > .nota + .subir { margin-top: 10px; }
+.ejemplo { margin-top: 12px; }
+.huecos { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.huecos button { border: 1px solid var(--raya); background: var(--papel); border-radius: 999px; padding: 1px 9px; font-size: 12.5px; cursor: pointer; }
+.huecos button:hover { border-color: var(--tapete); background: #f6faf8; }
+
 /* Zona de trabajo */
 .trabajo { min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr); }
 .trabajo.dividido { grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }

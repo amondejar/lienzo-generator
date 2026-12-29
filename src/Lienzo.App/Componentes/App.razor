@@ -47,7 +47,7 @@
         try
         {
             temaPagina = partes[0] == "muestra"
-                ? Plantillas.Paginas.FirstOrDefault(p => p.Clave == partes[1]).Crear?.Invoke("x").Tema
+                ? Plantillas.Paginas.FirstOrDefault(p => p.Clave == partes[1])?.Crear("x").Tema
                 : Almacen.Abrir(partes[1])?.Documento.Tema;
         }
         catch (OperacionInvalida) { }

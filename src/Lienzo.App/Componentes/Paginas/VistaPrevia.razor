@@ -1,4 +1,4 @@
-@page "/vista/{Id}"
+@page "/vista/{Id}/{*Ruta}"
 @rendermode App.ModoSinPrevio
 @implements IDisposable
 @inject Almacen Almacen
@@ -6,9 +6,15 @@
 
 @if (sesion is not null)
 {
-    <PageTitle>@sesion.Documento.Titulo</PageTitle>
-    <RadzenComponents />
-    <main><PintorBloques Documento="sesion.Documento" ProyectoId="@Id" RutaVista="@($"vista/{Id}")" /></main>
+    var doc = sesion.Documento;
+    var vista = $"/vista/{Id}";
+    <PageTitle>@(Pagina is { } actual ? PintorBloques.Titulo(actual, sesion.Datos) : doc.Nombre)</PageTitle>
+    <header><PintorBloques Documento="doc" Zona="doc.ZonaCabecera" Datos="sesion.Datos" ProyectoId="@Id" RutaVista="@vista" /></header>
+    <main>
+        @if (Pagina is { } pagina) { <PintorBloques @key="pagina.Id" Documento="doc" Zona="pagina" Datos="sesion.Datos" ProyectoId="@Id" RutaVista="@vista" /> }
+        else { <p style="padding: 6rem 1.5rem; text-align: center">Todavía no hay ninguna página en /@Ruta.</p> }
+    </main>
+    <footer><PintorBloques Documento="doc" Zona="doc.ZonaPie" Datos="sesion.Datos" ProyectoId="@Id" RutaVista="@vista" /></footer>
 }
 else
 {
@@ -17,6 +23,18 @@ else
 
 @code {
     [Parameter] public string Id { get; set; } = "";
+    [Parameter] public string? Ruta { get; set; }
+
+    /// <summary>La página de esa dirección o, si no la hay, la de un elemento: /pedidos/1 enseña /pedidos/{id}.</summary>
+    Bloque? Pagina
+    {
+        get
+        {
+            var doc = sesion!.Documento;
+            var ruta = "/" + Ruta?.TrimEnd('/');
+            return doc.PaginaConRuta(ruta) ?? (ruta.LastIndexOf('/') is > 0 and var i ? doc.PaginaConRuta(ruta[..i] + "/{id}") : null);
+        }
+    }
     Sesion? sesion;
     string? tema;
 

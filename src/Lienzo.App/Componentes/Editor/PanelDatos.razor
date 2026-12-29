@@ -1,0 +1,65 @@
+@* De dónde salen los datos de la web, y lo que se puede hacer con ellos. *@
+@inject Almacen Almacen
+@if (Almacen.ErrorDatos(Sesion.Id) is { } roto) { <div class="grupo"><p class="error" role="alert">@roto</p></div> }
+@if (Sesion.Datos.Servicios.Count == 0)
+{
+    <div class="grupo">
+        <h2>Datos de tus servicios</h2>
+        <p class="nota">Con un archivo datos.json, la web puede enseñar listas y fichas, y enviar formularios a tus servicios.</p>
+    </div>
+}
+@foreach (var (servicio, e) in Sesion.Datos.Entidades)
+{
+    var clave = DatosWeb.Clave(servicio, e);
+    <div class="grupo" @key="clave">
+        <h2>@e.EnPlural <small>@servicio.Nombre</small></h2>
+        <p class="nota datos">@string.Join(", ", Huecos.Visibles(e).Select(c => c.Nombrado))</p>
+        <div class="rejilla-bloques">
+            <button type="button" class="ficha-bloque" draggable="true" data-paleta="lista:@clave" data-tipo="Lista" @onclick="@(() => AlPoner.InvokeAsync("lista:" + clave))"><RadzenIcon Icon="view_list" /><span>Lista</span></button>
+            <button type="button" class="ficha-bloque" draggable="true" data-paleta="ficha:@clave" data-tipo="Ficha" @onclick="@(() => AlPoner.InvokeAsync("ficha:" + clave))"><RadzenIcon Icon="badge" /><span>Ficha</span></button>
+            @if (e.Acciones!.Contains("crear")) { <button type="button" class="ficha-bloque" draggable="true" data-paleta="crear:@clave" data-tipo="Formulario" @onclick="@(() => AlPoner.InvokeAsync("crear:" + clave))"><RadzenIcon Icon="dynamic_form" /><span>Crear</span></button> }
+        </div>
+        <button type="button" class="boton" @onclick="@(() => CrearPaginas(clave))">Crear sus páginas</button>
+    </div>
+}
+<div class="grupo">
+    @if (error is not null) { <p class="error" role="alert">@error</p> }
+    @if (Almacen.CarpetaWeb is { } web && Sesion.Id == Almacen.IdEnlazado) { <p class="nota">Se leen de @Almacen.CarpetaDiseno/datos.json, en la carpeta de la web. Si el archivo cambia, aquí se pone al día solo.</p> }
+    <label class="subir"><RadzenIcon Icon="upload" />@(Sesion.Datos.Servicios.Count == 0 ? "Elegir datos.json" : "Cambiar datos.json")<InputFile OnChange="Subir" accept=".json" /></label>
+    @if (Sesion.Datos.Servicios.Count == 0) { <button type="button" class="enlace ejemplo" @onclick="@(() => Poner(Plantillas.DatosTienda()))">Usar los de una tienda de ejemplo</button> }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Sesion Sesion { get; set; } = default!;
+    [Parameter] public EventCallback<string> AlPoner { get; set; }
+    string? error;
+
+    void CrearPaginas(string clave)
+    {
+        error = null;
+        try
+        {
+            var paginas = Plantillas.PaginasDe(Sesion.Datos, clave, Sesion.RutaLibre);
+            Sesion.Ejecutar(paginas.Select(p => new Insertar(Documento.IdRaiz, p)));
+            Sesion.VerPagina(paginas[0].Id);
+        }
+        catch (OperacionInvalida e) { error = e.Message; }
+    }
+
+    async Task Subir(InputFileChangeEventArgs e)
+    {
+        const int maximo = 5 * 1024 * 1024;
+        if (e.File.Size > maximo) { error = "El archivo pesa más de 5 MB: no parece un datos.json."; return; }
+        using var copia = new MemoryStream();
+        try { await e.File.OpenReadStream(maximo).CopyToAsync(copia); }
+        catch (IOException) { error = "No se ha podido leer el archivo. Inténtalo de nuevo."; return; }
+        Poner(copia.ToArray());
+    }
+
+    void Poner(byte[] json)
+    {
+        error = null;
+        try { Almacen.GuardarDatos(Sesion.Id, json); }
+        catch (Exception e) when (e is OperacionInvalida or IOException or UnauthorizedAccessException) { error = e.Message; }
+    }
+}

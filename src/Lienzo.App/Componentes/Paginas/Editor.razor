@@ -22,7 +22,10 @@
         <div class="lado">
             <a class="inicio" href="/" title="Proyectos" aria-label="Volver a los proyectos"><img src="icono.svg" alt="" width="28" height="28" /></a>
             <input class="nombre" aria-label="Nombre del proyecto" value="@sesion.Documento.Nombre" maxlength="80" @onchange="CambiarNombre" />
-            <span class="guardado" role="status">@textoGuardado</span>
+            <select class="ver-pagina" aria-label="Página que se está viendo" value="@sesion.Pagina.Id" @onchange="@(e => sesion.VerPagina((string)e.Value!))">
+                @foreach (var p in sesion.Visible.Paginas) { <option value="@p.Id" selected="@(p.Id == sesion.Pagina.Id)">@p.Prop("Ruta")</option> }
+            </select>
+            <span class="guardado" role="status" title="@textoGuardado">@textoGuardado</span>
         </div>
         <div class="centro">
             <div class="segmentos" role="group" aria-label="Tamaño de pantalla">
@@ -41,11 +44,10 @@
             <button type="button" class="suelto" title="Rehacer (Ctrl+Y)" aria-label="Rehacer" aria-disabled="@(sesion.PuedeRehacer ? "false" : "true")" @onclick="@(() => Intentar(sesion.Rehacer))"><RadzenIcon Icon="redo" /></button>
         </div>
         <div class="lado fin">
-            <a class="boton" href="vista/@Id" target="_blank" rel="noopener">Vista previa</a>
+            <a class="boton" href="@RutaVista" target="_blank" rel="noopener">Vista previa</a>
             <RadzenSplitButton Text="Descargar proyecto" Click="Exportar" ButtonStyle="ButtonStyle.Primary">
                 <ChildContent>
-                    <RadzenSplitButtonItem Text="Descargar solo la página .razor" Value="pagina" Icon="description" />
-                    <RadzenSplitButtonItem Text="Copiar el código" Value="copiar" Icon="content_copy" />
+                    <RadzenSplitButtonItem Text="Copiar el código de esta página" Value="copiar" Icon="content_copy" />
                 </ChildContent>
             </RadzenSplitButton>
         </div>
@@ -53,15 +55,23 @@
 
     <aside class="izquierda" aria-label="Bloques y capas">
         <div class="pestanas" role="group" aria-label="Panel">
-            <button type="button" aria-pressed="@(!verCapas ? "true" : "false")" @onclick="@(() => verCapas = false)">Añadir</button>
-            <button type="button" aria-pressed="@(verCapas ? "true" : "false")" @onclick="@(() => verCapas = true)">Capas</button>
+            @foreach (var p in new[] { "Añadir", "Datos", "Páginas", "Capas" })
+            {
+                <button type="button" aria-pressed="@(panel == p ? "true" : "false")" @onclick="@(() => panel = p)">@p</button>
+            }
         </div>
         <div class="desplaza">
-            @if (!verCapas) { <PanelBloques AlPoner="Poner" /> }
-            else if (sesion.Visible.Raiz.Hijos.Count == 0) { <p class="nota sola">Aquí aparecerán los bloques de la página, en orden.</p> }
+            @if (panel == "Añadir") { <PanelBloques AlPoner="Poner" /> }
+            else if (panel == "Datos") { <PanelDatos Sesion="sesion" AlPoner="Poner" /> }
+            else if (panel == "Páginas") { <PanelPaginas Sesion="sesion" /> }
             else
             {
-                <ul class="capas">@foreach (var b in sesion.Visible.Raiz.Hijos) { <NodoCapa @key="b.Id" Bloque="b" Seleccion="@sesion.Seleccion" AlSeleccionar="sesion.Seleccionar" /> }</ul>
+                @foreach (var zona in new[] { sesion.Visible.ZonaCabecera, sesion.Pagina, sesion.Visible.ZonaPie })
+                {
+                    <h2 class="zona">@Catalogo.De(zona).Nombre @(zona.Tipo == Documento.Pagina ? zona.Prop("Ruta") : "")</h2>
+                    @if (zona.Hijos.Count == 0) { <p class="nota sola">Vacía.</p> }
+                    else { <ul class="capas">@foreach (var b in zona.Hijos) { <NodoCapa @key="b.Id" Bloque="b" Seleccion="@sesion.Seleccion" AlSeleccionar="sesion.Seleccionar" /> }</ul> }
+                }
             }
         </div>
     </aside>
@@ -73,7 +83,7 @@
             <div id="regla" class="regla" aria-hidden="true"></div>
             <div id="papel" class="papel" data-ancho="@ancho"><iframe src="lienzo/@Id" title="Lienzo de la página"></iframe></div>
         </div>
-        @if (modo != "Diseño") { <PanelCodigo Lineas="GeneradorRazor.Generar(sesion.Visible)" Seleccion="@sesion.Seleccion" AlSeleccionar="sesion.Seleccionar" /> }
+        @if (modo != "Diseño") { <PanelCodigo Lineas="GeneradorRazor.Generar(sesion.Visible, sesion.Datos, Zona)" Seleccion="@sesion.Seleccion" AlSeleccionar="sesion.Seleccionar" /> }
     </main>
 
     <aside class="derecha" aria-label="Propiedades e IA">
@@ -97,7 +107,11 @@
     string modo = "Diseño";
     int ancho;
     string ClaseModo => modo switch { "Código" => "solo-codigo", "Dividido" => "dividido", _ => "" };
-    bool verCapas, verIa, iaAbierta;
+    string panel = "Añadir";
+    bool verIa, iaAbierta;
+    string RutaVista => $"vista/{Id}{sesion!.Pagina.Prop("Ruta")!.TrimEnd('/').Replace("{id}", "1")}";
+    /// <summary>Con algo de la cabecera o del pie seleccionado, el código que se enseña es el suyo.</summary>
+    Bloque Zona => sesion!.Seleccion is { } s ? sesion.Visible.ZonaDe(s)! : sesion.Pagina;
     IJSObjectReference? modulo, puente;
     DotNetObjectReference<Editor>? yo;
 
@@ -140,8 +154,8 @@
     }
 
     [JSInvokable] public void Tecla(string accion) => Intentar(() => AccionesTeclado.Hacer(sesion!, accion));
-    void Poner(string clave) => Intentar(() => sesion!.PonerCerca(AccionesTeclado.CrearDesdePaleta(clave)));
-    void CambiarNombre(ChangeEventArgs e) => Intentar(() => sesion!.Ejecutar(new CambiarPagina(Nombre: (string?)e.Value ?? "")));
+    void Poner(string clave) => Intentar(() => sesion!.PonerCerca(AccionesTeclado.CrearDesdePaleta(sesion!, clave)));
+    void CambiarNombre(ChangeEventArgs e) => Intentar(() => sesion!.Ejecutar(new CambiarWeb(Nombre: (string?)e.Value ?? "")));
 
     void Decidir((string Id, bool Si) d) => Intentar(() => { if (d.Si) sesion!.Aceptar(d.Id); else sesion!.Descartar(d.Id); });
 
@@ -155,7 +169,7 @@
     {
         if (opcion?.Value == "copiar")
         {
-            await puente!.InvokeVoidAsync("copiar", GeneradorRazor.Texto(sesion!.Documento));
+            await puente!.InvokeVoidAsync("copiar", GeneradorRazor.Texto(sesion!.Documento, sesion.Datos, sesion.Documento.ZonaDe(sesion.Pagina.Id) ?? sesion.Documento.Paginas.First()));
             Avisos.Notify(NotificationSeverity.Success, "Código copiado");
         }
         else await JS.InvokeVoidAsync("open", $"descargar/{Id}/{opcion?.Value ?? "proyecto"}", "_self");

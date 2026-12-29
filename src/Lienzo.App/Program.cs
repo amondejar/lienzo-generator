@@ -17,6 +17,20 @@ catch (OperacionInvalida e) { Console.Error.WriteLine(e.Message); return 1; }
 if (opciones.Ayuda) { Console.WriteLine(Opciones.Texto); return 0; }
 if (opciones.Version) { Console.WriteLine(VersionLienzo.Actual); return 0; }
 
+if (opciones.Generar)
+{
+    try
+    {
+        using var generador = new Almacen(opciones.Carpeta ?? Opciones.CarpetaPorDefecto, opciones.Web);
+        var cambios = generador.Generar();
+        foreach (var c in cambios) Console.WriteLine($"  {c}");
+        Console.WriteLine(cambios.Count == 0 ? "La web ya estaba al día." : $"{cambios.Count} archivos al día en {opciones.Web}");
+        if (ExportadorProyecto.Falta(opciones.Web!) is { } falta) Console.WriteLine(falta);
+        return 0;
+    }
+    catch (Exception e) when (e is OperacionInvalida or IOException or UnauthorizedAccessException) { Console.Error.WriteLine(e.Message); return 1; }
+}
+
 var builder = WebApplication.CreateBuilder(instalado ? new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory } : new WebApplicationOptions { Args = args });
 if (instalado)
 {
@@ -29,7 +43,7 @@ builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSe
 builder.Services.AddRazorComponents().AddInteractiveServerComponents();
 builder.Services.AddRadzenComponents();
 builder.Services.AddSingleton(_ => new Almacen(
-    opciones.Carpeta ?? Path.GetFullPath(builder.Configuration["Lienzo:Carpeta"] ?? Opciones.CarpetaPorDefecto, builder.Environment.ContentRootPath)));
+    opciones.Carpeta ?? Path.GetFullPath(builder.Configuration["Lienzo:Carpeta"] ?? Opciones.CarpetaPorDefecto, builder.Environment.ContentRootPath), opciones.Web ?? builder.Configuration["Lienzo:Web"]));
 
 // IA: preferencias, proveedores del panel y servidor MCP para Claude y otros programas.
 var carpetaAjustes = Path.GetFullPath(builder.Configuration["Lienzo:CarpetaAjustes"] ?? AjustesIa.CarpetaPorDefecto);
@@ -73,18 +87,9 @@ app.MapGet("/archivos/{id}/imagenes/{fichero}", (string id, string fichero, Alma
     return Results.File(ruta, tipo ?? "application/octet-stream");
 });
 
-app.MapGet("/descargar/{id}/pagina", (string id, Almacen almacen) => almacen.Abrir(id)?.Documento is { } doc
-    ? Results.File(System.Text.Encoding.UTF8.GetBytes(GeneradorRazor.Texto(doc)), "text/plain; charset=utf-8", $"{ExportadorProyecto.NombrePagina(doc)}.razor")
+app.MapGet("/descargar/{id}/proyecto", (string id, Almacen almacen) => almacen.Abrir(id) is { } s
+    ? Results.File(ExportadorProyecto.Zip(s.Documento, s.Datos, ruta => almacen.AbrirImagen(id, ruta)), "application/zip", $"{ExportadorProyecto.NombreProyecto(s.Documento)}.zip")
     : Results.NotFound());
-
-app.MapGet("/descargar/{id}/proyecto", (string id, Almacen almacen, IWebHostEnvironment entorno) =>
-{
-    if (almacen.Abrir(id)?.Documento is not { } doc) return Results.NotFound();
-    var zip = ExportadorProyecto.Zip(doc, ruta =>
-        ruta == GeneradorRazor.ImagenPendiente ? entorno.WebRootFileProvider.GetFileInfo(ruta).CreateReadStream()
-        : almacen.RutaImagen(id, ruta) is { } fichero ? File.OpenRead(fichero) : null);
-    return Results.File(zip, "application/zip", $"{ExportadorProyecto.NombreProyecto(doc)}.zip");
-});
 
 app.MapMcp("/mcp").DisableAntiforgery();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
@@ -99,13 +104,32 @@ catch (IOException)
         Console.Error.WriteLine($"El puerto {opciones.Puerto} está ocupado por otro programa. Prueba con: lienzo --puerto {opciones.Puerto + 1}");
         return 1;
     }
+    if (opciones.Web is not null)
+    {
+        // El que está abierto no conoce esa carpeta.
+        Console.Error.WriteLine($"Lienzo ya está abierto en {direccion}. Ciérralo, o abre esta web en otro puerto: lienzo --web \"{opciones.Web}\" --puerto {opciones.Puerto + 1}");
+        return 1;
+    }
     Console.WriteLine($"Lienzo ya está abierto en {direccion}");
     if (opciones.Navegador) Abrir(direccion);
     return 0;
 }
 Console.WriteLine($"Lienzo {VersionLienzo.Actual} en {direccion}  (Ctrl+C para cerrar)");
-Console.WriteLine($"  Tus webs: {app.Services.GetRequiredService<Almacen>().Ubicacion}");
-if (opciones.Navegador) Abrir(direccion);
+var almacenWebs = app.Services.GetRequiredService<Almacen>();
+var inicio = direccion;
+if (almacenWebs.CarpetaWeb is { } carpetaWeb)
+{
+    Console.WriteLine($"  La web de {carpetaWeb}");
+    inicio = $"{direccion}/editar/{almacenWebs.IdEnlazado}";
+    try
+    {
+        almacenWebs.Generar();
+        if (ExportadorProyecto.Falta(carpetaWeb) is { } falta) Console.WriteLine($"  {falta}");
+    }
+    catch (Exception e) when (e is OperacionInvalida or IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"El código de la web no se ha puesto al día: {e.Message}"); }
+}
+else Console.WriteLine($"  Tus webs: {almacenWebs.Ubicacion}");
+if (opciones.Navegador) Abrir(inicio);
 await app.WaitForShutdownAsync();
 return 0;
 

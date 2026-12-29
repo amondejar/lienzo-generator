@@ -4,4 +4,12 @@
     <IsPackable>true</IsPackable>
     <Description>El motor de Lienzo, sin interfaz: el modelo de página, el catálogo de bloques, las operaciones y el generador de Blazor. The engine of Lienzo: page model, block catalogue, operations and Blazor generator.</Description>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Las piezas se compilan en el editor y se copian tal cual en cada web, así que las dos se ven igual. -->
+    <EmbeddedResource Include="..\Lienzo.App\Componentes\Piezas\*" LogicalName="piezas/%(Filename)%(Extension)" Link="Piezas\%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Ejemplos\*.json" LogicalName="ejemplos/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\Lienzo.App\wwwroot\imagenes\pendiente.svg" LogicalName="imagenes/pendiente.svg" Link="Ejemplos\pendiente.svg" />
+    <InternalsVisibleTo Include="Lienzo.Pruebas" />
+  </ItemGroup>
 </Project>

@@ -22,11 +22,12 @@ public static class LectorOperaciones
 {
     public const int Maximo = 300;
 
-    public static List<Operacion> Leer(IEnumerable<JsonNode?> operaciones)
+    /// <param name="paginaId">La página que se está viendo: a ella van las secciones que la IA pone en «pagina».</param>
+    public static List<Operacion> Leer(IEnumerable<JsonNode?> operaciones, string paginaId)
     {
         var lista = new List<Operacion>();
         // Los nombres que la IA pone a sus bloques («nuevo1») se cambian por identificadores propios, para que nunca choquen.
-        var propios = new Dictionary<string, string>();
+        var propios = new Dictionary<string, string> { ["pagina"] = paginaId };
         foreach (var nodo in operaciones)
         {
             var n = lista.Count + 1;
@@ -45,13 +46,13 @@ public static class LectorOperaciones
         "eliminar" => new Eliminar(Ref(o, "id", propios)),
         "propiedad" => new CambiarPropiedad(Ref(o, "id", propios), Exigir(o, "propiedad"), Texto(o, "valor")),
         "estilo" => new CambiarEstilo(Ref(o, "id", propios), Exigir(o, "propiedad"), Texto(o, "valor")),
-        "pagina" => new CambiarPagina(Texto(o, "nombre"), Texto(o, "titulo"), Texto(o, "descripcion"), Texto(o, "ruta"), Texto(o, "tema")),
-        var otra => throw new OperacionInvalida($"«op» debe ser insertar, mover, eliminar, propiedad, estilo o pagina, no «{otra}»."),
+        "web" => new CambiarWeb(Texto(o, "nombre"), Texto(o, "tema")),
+        var otra => throw new OperacionInvalida($"«op» debe ser insertar, mover, eliminar, propiedad, estilo o web, no «{otra}»."),
     };
 
     static Bloque LeerBloque(JsonNode? nodo, int nivel, Dictionary<string, string> propios)
     {
-        if (nivel > 20) throw new OperacionInvalida("Hay demasiados bloques unos dentro de otros.");
+        if (nivel > 24) throw new OperacionInvalida("Hay demasiados bloques unos dentro de otros.");
         if (nodo is not JsonObject o) throw new OperacionInvalida("Falta «bloque» o no es un objeto.");
         var hijos = o["hijos"] switch
         {
@@ -104,11 +105,9 @@ static class Relato
         Eliminar e => $"Quita {Bloque(antes, e.Id)}",
         CambiarPropiedad c => Valor(antes, c.Id, c.Propiedad, c.Valor, estilo: false),
         CambiarEstilo c => Valor(antes, c.Id, c.Propiedad, c.Valor, estilo: true),
-        CambiarPagina p => "Cambia " + string.Join(", ", new[]
+        CambiarWeb w => "Cambia " + string.Join(", ", new[]
         {
-            p.Nombre is null ? null : "el nombre del proyecto", p.Titulo is null ? null : "el título de la pestaña",
-            p.Descripcion is null ? null : "la descripción para buscadores", p.Ruta is null ? null : "la ruta",
-            p.Tema is null ? null : $"el tema a {Catalogo.Temas.FirstOrDefault(t => t.Valor == p.Tema)?.Nombre}",
+            w.Nombre is null ? null : "el nombre de la web", w.Tema is null ? null : $"el tema a {Catalogo.Temas.FirstOrDefault(t => t.Valor == w.Tema)?.Nombre}",
         }.OfType<string>()),
         _ => "Otro cambio",
     };
@@ -127,7 +126,7 @@ static class Relato
 
     public static string Bloque(Bloque b)
     {
-        var texto = b.Prop("Text") ?? b.Recorrer().FirstOrDefault(h => h.Tipo == "Titulo")?.Prop("Text");
+        var texto = (b.Tipo == Documento.Pagina ? b.Prop("Titulo") ?? b.Prop("Ruta") : b.Prop("Text")) ?? b.Recorrer().FirstOrDefault(h => h.Tipo == "Titulo")?.Prop("Text");
         var nombre = Catalogo.Buscar(b.Tipo)?.Nombre ?? b.Tipo;
         return string.IsNullOrWhiteSpace(texto) ? nombre : $"{nombre} «{Corto(texto)}»";
     }

@@ -1,0 +1,52 @@
+@* Un campo de formulario con su etiqueta y su fallo. Usa los controles del navegador: envían su valor sin conexión permanente. *@
+@if (Tipo == "casilla")
+{
+    <div class="pz-campo" @attributes="Atributos">
+        <label class="pz-casilla"><input type="checkbox" name="@Nombre" value="true" checked="@(Valor == "true")" required="@Obligatorio" aria-invalid="@Mal" aria-describedby="@IdFallo" /><span class="rz-label">@Etiqueta</span></label>
+        @if (Fallo is not null) { <p id="@IdFallo" class="pz-fallo">@Fallo</p> }
+    </div>
+}
+else
+{
+    <div class="pz-campo" @attributes="Atributos">
+        <RadzenFormField Text="@Etiqueta" Component="@Id" AllowFloatingLabel="false" Style="width: 100%">
+            @if (Tipo == "largo")
+            {
+                <textarea id="@Id" name="@Nombre" rows="4" class="rz-textarea" required="@Obligatorio" maxlength="@Maximo" aria-invalid="@Mal" aria-describedby="@IdFallo">@Valor</textarea>
+            }
+            else if (Tipo == "opcion")
+            {
+                <select id="@Id" name="@Nombre" class="rz-textbox" required="@Obligatorio" aria-invalid="@Mal" aria-describedby="@IdFallo">
+                    <option value="">Elige…</option>
+                    @foreach (var (valor, nombre) in Opciones) { <option value="@valor" selected="@(valor == Valor)">@nombre</option> }
+                </select>
+            }
+            else
+            {
+                <input id="@Id" name="@Nombre" type="@Entrada" inputmode="@Teclado" class="rz-textbox" value="@Valor" required="@Obligatorio" maxlength="@Maximo" autocomplete="@Autocompletar" aria-invalid="@Mal" aria-describedby="@IdFallo" />
+            }
+        </RadzenFormField>
+        @if (Fallo is not null) { <p id="@IdFallo" class="pz-fallo">@Fallo</p> }
+    </div>
+}
+
+@code {
+    /// <summary>texto, largo, entero, decimal, fecha, fechaHora, correo, telefono, web, opcion o casilla.</summary>
+    [Parameter] public string Tipo { get; set; } = "texto";
+    [Parameter, EditorRequired] public string Nombre { get; set; } = "";
+    [Parameter] public string? Etiqueta { get; set; }
+    [Parameter] public string? Valor { get; set; }
+    [Parameter] public string? Fallo { get; set; }
+    [Parameter] public bool Obligatorio { get; set; }
+    [Parameter] public int? Maximo { get; set; }
+    [Parameter] public IReadOnlyList<(string Valor, string Nombre)> Opciones { get; set; } = [];
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? Atributos { get; set; }
+
+    string Id => Nombre.Replace('.', '-');
+    string? IdFallo => Fallo is null ? null : Id + "-fallo";
+    string? Mal => Fallo is null ? null : "true";
+    // Los números van como texto: un type="number" lee «12,50» como 1250 en un navegador en inglés.
+    string Entrada => Tipo switch { "fecha" => "date", "fechaHora" => "datetime-local", "correo" => "email", "telefono" => "tel", "web" => "url", _ => "text" };
+    string? Teclado => Tipo switch { "entero" => "numeric", "decimal" => "decimal", _ => null };
+    string? Autocompletar => Tipo switch { "correo" => "email", "telefono" => "tel", _ => null };
+}

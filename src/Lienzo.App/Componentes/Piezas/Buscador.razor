@@ -1,0 +1,18 @@
+@inject NavigationManager Navegacion
+@* Busca con una dirección (?buscar=…), así que el resultado se puede guardar o compartir. *@
+<form method="get" data-enhance role="search" class="pz-buscador">
+    @foreach (var (nombre, valor) in Resto) { <input type="hidden" name="@nombre" value="@valor" /> }
+    <input type="search" name="@Nombre" value="@Valor" class="rz-textbox" aria-label="Buscar" placeholder="Buscar" />
+    <RadzenButton ButtonType="ButtonType.Submit" Text="Buscar" Icon="search" ButtonStyle="ButtonStyle.Base" Variant="Variant.Outlined" />
+</form>
+
+@code {
+    [Parameter] public string Nombre { get; set; } = "buscar";
+    /// <summary>Al buscar se vuelve a la primera página.</summary>
+    [Parameter] public string Pagina { get; set; } = "pagina";
+    [Parameter] public string? Valor { get; set; }
+
+    IEnumerable<(string, string)> Resto => new Uri(Navegacion.Uri).Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
+        .Select(p => p.Replace('+', ' ').Split('=', 2)).Select(p => (Uri.UnescapeDataString(p[0]), p.Length > 1 ? Uri.UnescapeDataString(p[1]) : ""))
+        .Where(p => p.Item1 != Nombre && p.Item1 != Pagina);
+}

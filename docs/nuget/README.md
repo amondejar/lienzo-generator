@@ -1,6 +1,6 @@
 # Lienzo
 
-Editor visual de páginas web con Blazor. Arrastras bloques, pides cambios a Claude o a Copilot, y te llevas un proyecto Blazor normal, que funciona sin Lienzo.
+Editor visual de páginas web con Blazor. Arrastras bloques, pides cambios a Claude o a Copilot, y te llevas un proyecto Blazor normal, que funciona sin Lienzo: varias páginas, formularios que se envían y datos de tus servicios.
 
 ```
 dotnet tool install -g Lienzo.Cli

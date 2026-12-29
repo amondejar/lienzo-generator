@@ -3,7 +3,11 @@
 html { scroll-behavior: auto; }
 #pagina { min-height: 100vh; }
 [data-bid] { cursor: default; -webkit-user-select: none; user-select: none; }
-#pagina :is(input, textarea, button, .rz-chkbox):not([data-bid]) { pointer-events: none; }
+#pagina :is(input, textarea, select, button, a, label):not([data-bid]) { pointer-events: none; }
+[data-zona] { min-height: 3rem; display: grid; place-items: center; outline: 1px dashed #8fa098; outline-offset: -1px; }
+[data-zona]::after { content: attr(data-zona); font: 14px/1.2 system-ui, sans-serif; color: #5b6b64; }
+/* Los demás elementos de una lista: se ven, pero solo se edita el primero. */
+.lz-copia { opacity: .5; }
 [data-vacio] { min-height: 5.5rem; position: relative; outline: 1px dashed #8fa098; outline-offset: -1px; }
 [data-vacio]::after { content: attr(data-vacio); position: absolute; inset: 0; display: grid; place-items: center; font: 14px/1.2 system-ui, sans-serif; color: #5b6b64; pointer-events: none; }
 .lz-inicio { display: grid; place-content: center; gap: .4rem; min-height: 60vh; text-align: center; font: 16px/1.4 system-ui, sans-serif; color: #5b6b64; }

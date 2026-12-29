@@ -1,6 +1,6 @@
 name: release
 
-# Publica en nuget.org al subir una etiqueta (git tag v0.1.0 y git push origin v0.1.0).
+# Publica en nuget.org al subir una etiqueta (git tag v0.2.0 y git push origin v0.2.0).
 # Usa Trusted Publishing: aquí no se guarda ninguna clave. Cómo prepararlo: docs/publicar.md
 
 on:

@@ -2,15 +2,11 @@
 
 El orden puede cambiar. Lo hecho se quita de aquí.
 
-## 1. Prueba de integración con Stratum
+## 1. Con Stratum
 
-Una página «Mis pedidos» contra un servicio de [Stratum](https://github.com/amondejar/msg-generator), pasando por su gateway y con la sesión iniciada. Va antes que las mejoras visuales porque puede cambiar cómo se exporta la web. Hay que decidir:
+`stratum web` creará la web de un sistema de [Stratum](https://github.com/amondejar/msg-generator): escribe `datos.json` a partir de sus servicios, la arranca con el resto y la pone detrás del gateway. Desde el Studio se abre Lienzo en su ventana. Se hace en Stratum: él depende de Lienzo, nunca al revés.
 
-- **Cómo se dibuja la página.** Hoy se exporta Blazor interactivo en el servidor. Para una web pública convienen páginas ya generadas, con interacción solo donde haga falta.
-- **Cómo llega la sesión.** En modo BFF, el gateway guarda los tokens y la web no los ve.
-- **Cómo se incrusta el editor** en Stratum Studio: un paquete `Lienzo.Editor` con los componentes.
-
-Reglas: Stratum depende de Lienzo, nunca al revés. Lienzo conoce los servicios por OpenAPI, así que sirve para cualquier API. Lo generado va separado de lo que escribe la persona.
+Después, leer también un OpenAPI, para servicios que no sean de Stratum.
 
 ## 2. Marca, revisión e historial
 
@@ -21,8 +17,7 @@ Reglas: Stratum depende de Lienzo, nunca al revés. Lienzo conoce los servicios 
 
 ## 3. Webs completas
 
-- Varias páginas con cabecera y pie compartidos.
-- Bloques de datos conectados a una API: listados, fichas y formularios con sus validaciones.
+- Listas con filtros que elige quien visita, y campos que son listas u objetos.
 - Secciones nuevas: opiniones, precios, preguntas frecuentes, galería, equipo y vídeo.
 - Ajustes distintos para móvil.
 

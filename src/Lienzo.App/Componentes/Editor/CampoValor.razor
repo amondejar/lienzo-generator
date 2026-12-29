@@ -6,7 +6,11 @@
         case TipoValor.TextoLargo:
             <RadzenTextArea id="@id" Value="@Valor" ValueChanged="@((string? v) => Cambiar(v ?? ""))" Rows="3" />
             break;
-        case TipoValor.Opcion or TipoValor.Medida:
+        case TipoValor.Entidad or TipoValor.Orden or TipoValor.Campo or TipoValor.Accion when Elegir is { Count: 0 }:
+            <p class="nota">@(Def.Tipo switch { TipoValor.Entidad => "La web todavía no tiene datos: ponlos en la pestaña Datos.", TipoValor.Accion => "Con estos datos no se puede hacer nada aquí.", _ => "Estos datos no tienen ninguno que se pueda usar aquí." })</p>
+            break;
+        case TipoValor.Opcion or TipoValor.Medida or TipoValor.Entidad or TipoValor.Orden or TipoValor.Campo or TipoValor.Accion:
+        case TipoValor.Dato when Elegir is not null:
             <RadzenDropDown InputAttributes="@(new Dictionary<string, object> { ["aria-labelledby"] = id + "-e" })" Data="opciones" TextProperty="Nombre" ValueProperty="Valor" TValue="string" Value="@Valor"
                             ValueChanged="@((string v) => Cambiar(v))" Placeholder="Por defecto" AllowClear="@(Valor is not null)" />
             break;
@@ -51,8 +55,15 @@
             </div>
             break;
         default:
-            <RadzenTextBox id="@id" Value="@Valor" Placeholder="@Pista" ValueChanged="@((string? v) => Cambiar(Def.Tipo == TipoValor.Texto ? v ?? "" : string.IsNullOrWhiteSpace(v) ? null : v.Trim()))" />
+            <RadzenTextBox id="@id" Value="@Valor" Placeholder="@Pista" list="@(Def.Tipo == TipoValor.Enlace && Enlaces.Count > 0 ? id + "-d" : null)" ValueChanged="@((string? v) => Cambiar(Def.Tipo == TipoValor.Texto ? v ?? "" : string.IsNullOrWhiteSpace(v) ? null : v.Trim()))" />
+            @if (Def.Tipo == TipoValor.Enlace && Enlaces.Count > 0) { <datalist id="@(id)-d">@foreach (var o in Enlaces) { <option value="@o.Valor">@o.Nombre</option> }</datalist> }
             break;
+    }
+    @if (Huecos.Count > 0)
+    {
+        <div class="huecos" role="group" aria-label="Añadir un dato a @Def.Etiqueta">
+            @foreach (var o in Huecos) { <button type="button" title="Añade {@o.Valor}" @onclick="@(() => Cambiar(Valor + "{" + o.Valor + "}"))">@o.Nombre</button> }
+        </div>
     }
     @if (error is not null) { <p class="error" role="alert">@error</p> }
 </div>
@@ -61,6 +72,11 @@
     [Parameter, EditorRequired] public DefValor Def { get; set; } = default!;
     [Parameter] public string? Valor { get; set; }
     [Parameter] public string ProyectoId { get; set; } = "";
+    /// <summary>Lo que se puede elegir, si depende de los datos de la web.</summary>
+    [Parameter] public IReadOnlyList<Opcion>? Elegir { get; set; }
+    /// <summary>Datos que se pueden añadir al texto con un clic.</summary>
+    [Parameter] public IReadOnlyList<Opcion> Huecos { get; set; } = [];
+    [Parameter] public IReadOnlyList<Opcion> Enlaces { get; set; } = [];
     /// <summary>Aplica el cambio y devuelve el motivo si no se pudo.</summary>
     [Parameter, EditorRequired] public Func<string?, string?> AlCambiar { get; set; } = default!;
     [Inject] Almacen Almacen { get; set; } = default!;
@@ -79,13 +95,14 @@
     {
         TipoValor.Enlace => "/contacto, #carta, https://…",
         TipoValor.Ancla => "carta",
+        TipoValor.Ruta => "/contacto",
         _ => null,
     };
 
     protected override void OnParametersSet()
     {
         if (Valor != valorAnterior) { error = null; valorAnterior = Valor; }
-        opciones = Def.Opciones ?? [];
+        opciones = Elegir ?? Def.Opciones ?? [];
         if (Valor is not null && opciones.All(o => o.Valor != Valor)) opciones = [.. opciones, new(Valor, Valor)];
     }
 

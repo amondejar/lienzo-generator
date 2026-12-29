@@ -6,13 +6,19 @@
 
 @if (sesion is not null)
 {
-    <main id="pagina" data-bid="@Documento.IdRaiz" data-tipo="@Documento.TipoRaiz">
-        <PintorBloques Documento="sesion.Visible" ProyectoId="@Id" Edicion="true" Marcados="@(sesion.VerAntes ? null : sesion.Propuesta?.Tocados)" />
-        @if (sesion.Visible.Raiz.Hijos.Count == 0)
+    var doc = sesion.Visible;
+    <div id="pagina">
+        @foreach (var zona in new[] { doc.ZonaCabecera, sesion.Pagina, doc.ZonaPie })
         {
-            <div class="lz-inicio"><strong>Arrastra aquí tu primera sección</strong><span>O púlsala en el panel de la izquierda.</span></div>
+            <div @key="zona.Id" data-bid="@zona.Id" data-tipo="@zona.Tipo" data-zona="@Vacia(zona)" data-propuesto="@(!sesion.VerAntes && sesion.Propuesta?.Tocados.Contains(zona.Id) == true ? "" : null)">
+                <PintorBloques Documento="doc" Zona="zona" Datos="sesion.Datos" ProyectoId="@Id" Edicion="true" Marcados="@(sesion.VerAntes ? null : sesion.Propuesta?.Tocados)" />
+                @if (zona.Tipo == Documento.Pagina && zona.Hijos.Count == 0)
+                {
+                    <div class="lz-inicio"><strong>Arrastra aquí tu primera sección</strong><span>O púlsala en el panel de la izquierda.</span></div>
+                }
+            </div>
         }
-    </main>
+    </div>
 }
 
 @code {
@@ -27,6 +33,11 @@
         if (sesion is not null) sesion.Cambio += AlCambiar;
     }
 
+    static string? Vacia(Bloque zona) => zona.Hijos.Count > 0 ? null : zona.Tipo switch
+    {
+        Documento.Cabecera => "Cabecera de todas las páginas: suelta aquí tu menú", Documento.Pie => "Pie de todas las páginas: suelta aquí los datos y enlaces", _ => null,
+    };
+
     void AlCambiar() => _ = InvokeAsync(StateHasChanged);
 
     protected override async Task OnAfterRenderAsync(bool primera)
@@ -40,8 +51,10 @@
                 modulo = await JS.InvokeAsync<IJSObjectReference>("import", "./" + Assets["lienzo.js"]);
                 await modulo.InvokeVoidAsync("iniciar", yo, Catalogo.Todos.ToDictionary(d => d.Tipo, d => new
                 {
-                    nombre = d.Nombre, texto = d.PropTexto is not null, enFila = d.EnFila,
-                    acepta = Catalogo.Todos.Where(h => Catalogo.Acepta(d.Tipo, h.Tipo) || (d.Tipo == Documento.TipoRaiz && h.Tipo != d.Tipo && h.SoloDentroDe is null)).Select(h => h.Tipo),
+                    nombre = d.Nombre, texto = d.PropTexto is not null, enFila = d.EnFila, zona = Catalogo.EsZona(d.Tipo),
+                    // Lo que cae en la página se envuelve en una sección, y un campo suelto, en un formulario.
+                    acepta = Catalogo.Todos.Where(h => !Catalogo.EsZona(h.Tipo) && (Catalogo.Acepta(d.Tipo, h.Tipo) || (Catalogo.EsZona(d.Tipo) && d.Tipo != Documento.TipoRaiz && h.SoloDentroDe is null))).Select(h => h.Tipo),
+                    nuncaEn = Catalogo.Regla(d.Tipo).NuncaEn, necesita = Catalogo.EsCampo(d.Tipo) ? [] : Catalogo.Regla(d.Tipo).Necesita,
                 }), Catalogo.ColoresTema.Select(c => c.Valor));
             }
             if (modulo is not null) await modulo.InvokeVoidAsync("actualizar", sesion.Seleccion, sesion.Visible.Tema, sesion.VerAntes ? null : sesion.Propuesta?.Id);
@@ -52,7 +65,7 @@
     [JSInvokable] public void Seleccionar(string? id) => sesion!.Seleccionar(id);
     [JSInvokable] public string? TextoDe(string id) => sesion!.Propuesta is null && sesion.Documento.Raiz.Buscar(id) is { } b && Catalogo.De(b).PropTexto is { } p ? b.Prop(p) ?? "" : null;
     [JSInvokable] public string? Tecla(string accion) => Intentar(() => AccionesTeclado.Hacer(sesion!, accion));
-    [JSInvokable] public string? PonerNuevo(string clave, string padre, int posicion) => Intentar(() => sesion!.Poner(AccionesTeclado.CrearDesdePaleta(clave), padre, posicion));
+    [JSInvokable] public string? PonerNuevo(string clave, string padre, int posicion) => Intentar(() => sesion!.Poner(AccionesTeclado.CrearDesdePaleta(sesion!, clave), padre, posicion));
     [JSInvokable] public string? Llevar(string id, string padre, int posicion) => Intentar(() => sesion!.Llevar(id, padre, posicion));
 
     [JSInvokable] public string? EscribirTexto(string id, string texto) => Intentar(() =>

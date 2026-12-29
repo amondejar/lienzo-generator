@@ -1,0 +1,19 @@
+@inject NavigationManager Navegacion
+@if (Total > PorPagina)
+{
+    <nav class="pz-paginador" aria-label="Páginas">
+        @if (Actual > 1) { <BotonEnlace Path="@Ir(Actual - 1)" Text="Anterior" Icon="chevron_left" ButtonStyle="ButtonStyle.Base" Variant="Variant.Outlined" Size="ButtonSize.Small" rel="prev" /> }
+        <span>Página @Actual de @((Total + PorPagina - 1) / PorPagina)</span>
+        @if (Actual * PorPagina < Total) { <BotonEnlace Path="@Ir(Actual + 1)" Text="Siguiente" Icon="chevron_right" ButtonStyle="ButtonStyle.Base" Variant="Variant.Outlined" Size="ButtonSize.Small" rel="next" /> }
+    </nav>
+}
+
+@code {
+    [Parameter] public string Nombre { get; set; } = "pagina";
+    [Parameter] public int Actual { get; set; }
+    [Parameter] public int PorPagina { get; set; } = 1;
+    [Parameter] public int Total { get; set; }
+
+    // Solo la ruta: detrás de un gateway, la dirección completa podría no ser la que ve la persona.
+    string Ir(int pagina) => new Uri(Navegacion.GetUriWithQueryParameter(Nombre, pagina)).PathAndQuery;
+}

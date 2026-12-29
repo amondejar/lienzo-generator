@@ -6,7 +6,8 @@ let capa, caja, cajaSobre, barra, linea, zona, mensaje;
 const pagina = () => document.getElementById('pagina');
 const el = id => id && document.querySelector(`[data-bid="${CSS.escape(id)}"]`);
 const bloqueDe = nodo => nodo instanceof Element ? nodo.closest('[data-bid]') : nodo?.parentElement?.closest('[data-bid]') ?? null;
-const esRaiz = e => e.id === 'pagina';
+// La página, la cabecera y el pie: reciben bloques, pero no se seleccionan ni se mueven.
+const esRaiz = e => tipos[e.dataset.tipo].zona;
 const padreDe = e => e.parentElement?.closest('[data-bid]') ?? null;
 const hijosDe = e => [...e.querySelectorAll('[data-bid]')].filter(h => padreDe(h) === e);
 
@@ -134,7 +135,9 @@ async function escribir(b) {
   const visible = b.dataset.tipo === 'Boton' ? b.querySelector('.rz-button-text') ?? b
     : b.dataset.tipo === 'Aviso' ? b.querySelector('.rz-alert-content') ?? b
     : b.dataset.tipo === 'Enlace' ? b.querySelector('.rz-link-text') ?? b
-    : b.dataset.tipo === 'Casilla' ? b.querySelector('.rz-label') ?? b : b;
+    : b.dataset.tipo === 'Operacion' ? b.querySelector('.rz-button-text') ?? b
+    : b.dataset.tipo === 'Sesion' ? b.querySelector('a') ?? b
+    : b.querySelector(':scope > .rz-form-field .rz-form-field-label, :scope > .pz-casilla .rz-label') ?? b;
   const css = getComputedStyle(visible), n = crear('lz-texto'), altoPrevio = visible.style.minHeight;
   const libre = visible === b ? (() => { const p = getComputedStyle(b.parentElement); return b.parentElement.clientWidth - parseFloat(p.paddingLeft) - parseFloat(p.paddingRight); })() : 600;
   for (const p of ['font', 'letterSpacing', 'color', 'textAlign', 'textTransform', 'textWrap', 'padding']) n.style[p] = css[p];
@@ -201,8 +204,14 @@ function alArrastrar(e) {
 }
 
 function buscarDestino(x, y, objetivo, que) {
-  const acepta = c => tipos[c.dataset.tipo].acepta.includes(que.tipo) && !(que.nodo && que.nodo.contains(c));
-  let c = bloqueDe(objetivo) ?? pagina();
+  const reglas = tipos[que.tipo];
+  const acepta = c => {
+    if (!tipos[c.dataset.tipo].acepta.includes(que.tipo) || que.nodo?.contains(c)) return false;
+    const alrededor = [];
+    for (let p = c; p; p = padreDe(p)) alrededor.push(p.dataset.tipo);
+    return !reglas.nuncaEn.some(t => alrededor.includes(t)) && (!reglas.necesita.length || reglas.necesita.some(t => alrededor.includes(t)));
+  };
+  let c = bloqueDe(objetivo) ?? pagina().querySelector('[data-tipo="Pagina"]');
   // Cerca del borde de un contenedor se entiende «al lado de», no «dentro de».
   while (c && !esRaiz(c)) {
     const r = c.getBoundingClientRect(), p = padreDe(c);

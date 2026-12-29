@@ -19,11 +19,15 @@ public static class AccionesTeclado
         }
     }
 
-    /// <param name="clave">«bloque:Boton» o «seccion:portada».</param>
-    public static Bloque CrearDesdePaleta(string clave) => clave.Split(':', 2) switch
+    /// <param name="clave">«bloque:Boton», «seccion:portada» o «lista:Orders.Order».</param>
+    public static Bloque CrearDesdePaleta(Sesion s, string clave) => clave.Split(':', 2) switch
     {
+        ["lista", var datos] => Plantillas.ListaDe(s.Datos, datos, Plantillas.RutaDeFicha(s.Documento, datos)),
+        ["ficha", var datos] => Plantillas.FichaDe(s.Datos, datos),
+        ["crear", var datos] => Plantillas.FormularioDe(s.Datos, datos, "crear"),
+        ["cambiar", var datos] => Plantillas.FormularioDe(s.Datos, datos, "cambiar"),
         ["bloque", var tipo] => Plantillas.Nuevo(tipo),
-        ["seccion", var s] when Plantillas.Secciones.FirstOrDefault(p => p.Clave == s) is { } p => p.Crear(),
+        ["seccion", var cual] when Plantillas.Secciones.FirstOrDefault(p => p.Clave == cual) is { } p => p.Crear(),
         _ => throw new OperacionInvalida("No reconozco ese bloque."),
     };
 }

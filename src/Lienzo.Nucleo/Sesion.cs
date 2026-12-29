@@ -1,7 +1,7 @@
 namespace Lienzo.Nucleo;
 
 /// <summary>Un proyecto abierto: documento, selección e historial. El editor y el lienzo comparten la misma instancia.</summary>
-public sealed class Sesion(string id, Documento documento)
+public sealed class Sesion(string id, Documento documento, DatosWeb? datos = null)
 {
     const int MaxHistorial = 200;
     readonly Lock candado = new();
@@ -11,6 +11,11 @@ public sealed class Sesion(string id, Documento documento)
     public string Id { get; } = id;
     public Documento Documento { get; private set; } = documento;
     public string? Seleccion { get; private set; }
+    /// <summary>Los servicios que conoce la web. Vienen de datos.json y no forman parte del historial.</summary>
+    public DatosWeb Datos { get; private set; } = datos ?? DatosWeb.Ninguno;
+    string paginaId = documento.Paginas.First().Id;
+    /// <summary>La página que se está viendo en el lienzo.</summary>
+    public Bloque Pagina => Visible.Paginas.FirstOrDefault(p => p.Id == paginaId) ?? Visible.Paginas.First();
     public bool PuedeDeshacer => atras.Count > 0;
     public bool PuedeRehacer => adelante.Count > 0;
     public Bloque? Seleccionado => Seleccion is { } s ? Visible.Raiz.Buscar(s) : null;
@@ -47,7 +52,7 @@ public sealed class Sesion(string id, Documento documento)
             if (atras.Last is not { } ultimo) return;
             atras.RemoveLast();
             adelante.Push(Documento);
-            Fijar(ultimo.Value);
+            Volver(ultimo.Value);
         }
         Cambio?.Invoke();
     }
@@ -59,17 +64,42 @@ public sealed class Sesion(string id, Documento documento)
             ExigirSinPropuesta();
             if (!adelante.TryPop(out var siguiente)) return;
             atras.AddLast(Documento);
-            Fijar(siguiente);
+            Volver(siguiente);
         }
         Cambio?.Invoke();
     }
 
+    /// <summary>Las páginas, la cabecera y el pie no se seleccionan: sin selección, el panel enseña la página.</summary>
     public void Seleccionar(string? id)
     {
-        if (id == Documento.IdRaiz || (id is not null && Visible.Raiz.Buscar(id) is null)) id = null;
-        if (Seleccion == id) return;
-        Seleccion = id;
+        var zona = id is null ? null : Visible.ZonaDe(id);
+        if (zona is null || zona.Id == id) id = null;
+        var pagina = zona?.Tipo == Documento.Pagina ? zona.Id : paginaId;
+        if (Seleccion == id && pagina == paginaId) return;
+        (Seleccion, paginaId) = (id, pagina);
         Cambio?.Invoke();
+    }
+
+    public void VerPagina(string id)
+    {
+        if (Pagina.Id == id || Visible.Paginas.All(p => p.Id != id)) return;
+        (Seleccion, paginaId) = (null, id);
+        Cambio?.Invoke();
+    }
+
+    public void PonerDatos(DatosWeb nuevos)
+    {
+        Datos = nuevos;
+        Cambio?.Invoke();
+    }
+
+    /// <summary>Al deshacer o rehacer se enseña la página que cambia: si no, parecería que no ha pasado nada.</summary>
+    void Volver(Documento doc)
+    {
+        var antes = Documento.Paginas.ToDictionary(p => p.Id);
+        var cambiadas = doc.Paginas.Where(p => !antes.TryGetValue(p.Id, out var a) || !ReferenceEquals(a, p)).Select(p => p.Id).ToList();
+        if (cambiadas.Count > 0 && !cambiadas.Contains(paginaId)) paginaId = cambiadas[0];
+        Fijar(doc);
     }
 
     void Fijar(Documento doc)
@@ -78,7 +108,11 @@ public sealed class Sesion(string id, Documento documento)
         RevisarSeleccion();
     }
 
-    void RevisarSeleccion() { if (Seleccionado is null) Seleccion = null; }
+    void RevisarSeleccion()
+    {
+        if (Seleccionado is null) Seleccion = null;
+        paginaId = Pagina.Id;
+    }
 
     // Propuestas de la IA.
 
@@ -111,6 +145,9 @@ public sealed class Sesion(string id, Documento documento)
             decisiones[nueva.Id] = EstadoPropuesta.Pendiente;
             Propuesta = nueva;
             VerAntes = false;
+            // Si los cambios están en otra página, se enseña esa.
+            var zonas = nueva.Tocados.Select(t => doc.ZonaDe(t)!).ToList();
+            if (zonas.Count > 0 && zonas.All(z => z.Tipo == Documento.Pagina && z.Id != paginaId)) paginaId = zonas[0].Id;
             RevisarSeleccion();
         }
         Cambio?.Invoke();
@@ -164,43 +201,60 @@ public sealed class Sesion(string id, Documento documento)
 
     // Acciones de edición: traducen lo que hace la persona a operaciones.
 
-    /// <summary>Pone un bloque nuevo. Si cae directamente en la página, lo envuelve en una sección.</summary>
+    /// <summary>Pone un bloque nuevo. Lo que cae directamente en la página va en una sección, y un campo suelto, en un formulario.</summary>
     public void Poner(Bloque nuevo, string padreId, int posicion)
     {
-        if (padreId == Documento.IdRaiz && nuevo.Tipo != "Seccion")
+        var ops = new List<Operacion>();
+        (padreId, posicion) = Envolver(ops, nuevo.Tipo, padreId, posicion);
+        Ejecutar(ops.Append(new Insertar(padreId, nuevo, posicion)));
+        Seleccionar(nuevo.Id);
+    }
+
+    (string PadreId, int Posicion) Envolver(List<Operacion> ops, string tipo, string padreId, int posicion)
+    {
+        if (tipo is "Seccion" or Documento.Pagina || Documento.Raiz.Buscar(padreId) is not { } padre) return (padreId, posicion);
+        if (Catalogo.EsZona(padre.Tipo))
         {
             var seccion = Plantillas.Nuevo("Seccion");
-            Ejecutar(new Insertar(padreId, seccion, posicion), new Insertar(seccion.Id, nuevo));
+            ops.Add(new Insertar(padreId, seccion, posicion));
+            (padreId, posicion) = (seccion.Id, 0);
         }
-        else Ejecutar(new Insertar(padreId, nuevo, posicion));
-        Seleccionar(nuevo.Id);
+        if (Catalogo.EsCampo(tipo) && padre.Tipo != "Fila" && padre.Tipo != "Formulario" && Documento.Ancestros(padre.Id).All(a => a.Tipo != "Formulario"))
+        {
+            var formulario = Bloque.Crear("Formulario", [("Gap", "1rem")]);
+            ops.Add(new Insertar(padreId, formulario, posicion));
+            (padreId, posicion) = (formulario.Id, 0);
+        }
+        return (padreId, posicion);
     }
 
     /// <summary>Pone un bloque donde tenga más sentido según la selección, para quien no arrastra.</summary>
     public void PonerCerca(Bloque nuevo)
     {
+        bool Cabe(Bloque padre) => Catalogo.Acepta(padre.Tipo, nuevo.Tipo)
+            && (Catalogo.EsCampo(nuevo.Tipo) ? Alrededor(padre).All(t => t != "Lista") : Catalogo.Impedimento(nuevo.Tipo, Alrededor(padre)) is null);
         for (var b = Seleccionado; b is not null; b = Documento.Raiz.PadreDe(b.Id))
         {
-            if (Catalogo.Acepta(b.Tipo, nuevo.Tipo)) { Poner(nuevo, b.Id, b.Hijos.Count); return; }
-            if (Documento.Raiz.PadreDe(b.Id) is { } padre && Catalogo.Acepta(padre.Tipo, nuevo.Tipo))
+            if (Cabe(b)) { Poner(nuevo, b.Id, b.Hijos.Count); return; }
+            if (Documento.Raiz.PadreDe(b.Id) is { } padre && Cabe(padre))
             {
                 Poner(nuevo, padre.Id, padre.Hijos.IndexOf(b) + 1);
                 return;
             }
         }
-        if (nuevo.Tipo != "Seccion" && Documento.Raiz.Hijos.LastOrDefault() is { } ultima) Poner(nuevo, ultima.Id, ultima.Hijos.Count);
-        else Poner(nuevo, Documento.IdRaiz, Documento.Raiz.Hijos.Count);
+        var pagina = Pagina;
+        if (nuevo.Tipo != "Seccion" && pagina.Hijos.LastOrDefault() is { } ultima && Cabe(ultima)) Poner(nuevo, ultima.Id, ultima.Hijos.Count);
+        else Poner(nuevo, pagina.Id, pagina.Hijos.Count);
     }
 
-    /// <summary>Lleva un bloque a otro sitio. Si va directo a la página, lo envuelve en una sección.</summary>
+    IReadOnlyCollection<string> Alrededor(Bloque b) => [.. Documento.Ancestros(b.Id).Append(b).Select(x => x.Tipo)];
+
+    /// <summary>Lleva un bloque a otro sitio, y lo envuelve si hace falta, igual que al ponerlo.</summary>
     public void Llevar(string id, string padreId, int posicion)
     {
-        if (padreId == Documento.IdRaiz && Documento.Raiz.Buscar(id) is { } b && b.Tipo != "Seccion")
-        {
-            var seccion = Plantillas.Nuevo("Seccion");
-            Ejecutar(new Insertar(padreId, seccion, posicion), new Mover(id, seccion.Id, 0));
-        }
-        else Ejecutar(new Mover(id, padreId, posicion));
+        var ops = new List<Operacion>();
+        if (Documento.Raiz.Buscar(id) is { } b) (padreId, posicion) = Envolver(ops, b.Tipo, padreId, posicion);
+        Ejecutar(ops.Append(new Mover(id, padreId, posicion)));
         Seleccionar(id);
     }
 
@@ -228,6 +282,42 @@ public sealed class Sesion(string id, Documento documento)
         var siguiente = Documento.Raiz.PadreDe(objetivo)?.Id;
         Ejecutar(new Eliminar(objetivo));
         Seleccionar(siguiente);
+    }
+
+    // Páginas.
+
+    public void NuevaPagina(string titulo)
+    {
+        var pagina = Documento.NuevaPagina(titulo, RutaLibre("/" + Slug(titulo)));
+        Ejecutar(new Insertar(Documento.IdRaiz, pagina));
+        VerPagina(pagina.Id);
+    }
+
+    public void DuplicarPagina(string id)
+    {
+        if (Documento.Paginas.FirstOrDefault(p => p.Id == id) is not { } p) return;
+        var copia = p.Clonar();
+        var titulo = $"{p.Prop("Titulo")} (copia)";
+        var ficha = p.Prop("Ruta")!.EndsWith("/{id}", StringComparison.Ordinal);
+        copia = copia with { Props = copia.Props.SetItem("Titulo", titulo).SetItem("Ruta", RutaLibre("/" + Slug(titulo), ficha ? "/{id}" : "")) };
+        Ejecutar(new Insertar(Documento.IdRaiz, copia, Documento.Raiz.Hijos.FindIndex(h => h.Id == id) + 1));
+        VerPagina(copia.Id);
+    }
+
+    public string RutaLibre(string ruta, string final = "")
+    {
+        if (!Catalogo.RutaValida(ruta + final)) ruta = "/pagina";
+        var libre = ruta + final;
+        for (var i = 2; Documento.PaginaConRuta(libre) is not null; i++) libre = $"{ruta}-{i}{final}";
+        return libre;
+    }
+
+    /// <summary>«Quiénes somos» → «quienes-somos».</summary>
+    public static string Slug(string texto)
+    {
+        var letras = texto.Normalize(System.Text.NormalizationForm.FormD).ToLowerInvariant()
+            .Where(c => char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark).Select(c => char.IsAsciiLetterOrDigit(c) ? c : ' ');
+        return string.Join('-', string.Concat(letras).Split(' ', StringSplitOptions.RemoveEmptyEntries)) is { Length: > 0 } s ? s[..Math.Min(s.Length, 60)].TrimEnd('-') : "pagina";
     }
 
     public void SeleccionarPadre() => Seleccionar(Seleccion is { } id ? Visible.Raiz.PadreDe(id)?.Id : null);

@@ -43,7 +43,7 @@ public sealed class AsistenteIa(Sesion sesion, AjustesIa ajustes, IEnumerable<IP
                 if (cancelar.IsCancellationRequested) return "La persona ha parado la petición. No propongas nada.";
                 try
                 {
-                    var p = sesion.Proponer(ia.Nombre, resumen, LectorOperaciones.Leer(operaciones));
+                    var p = sesion.Proponer(ia.Nombre, resumen, LectorOperaciones.Leer(operaciones, sesion.Pagina.Id));
                     ultimaPropuesta = propuestaId = p.Id;
                     return $"Propuesta enviada con {p.Cambios.Count} cambios. La persona la está viendo. Termina con una o dos frases.";
                 }
@@ -70,7 +70,7 @@ public sealed class AsistenteIa(Sesion sesion, AjustesIa ajustes, IEnumerable<IP
                 EstadoPropuesta.Pendiente => "Tu última propuesta sigue sin responder. La página de abajo NO la incluye; si propones algo, sustituye a la anterior entera.",
                 _ => "",
             }).AppendLine();
-        t.Append("<pagina>").Append(GuiaIa.Pagina(sesion.Documento)).AppendLine("</pagina>");
+        t.Append("<web>").Append(GuiaIa.Web(sesion.Documento, sesion.Datos, sesion.Pagina)).AppendLine("</web>");
         t.AppendLine(sesion.Seleccion is { } s && sesion.Documento.Raiz.Buscar(s) is { } b ? $"<seleccion>{b.Id}: {GuiaIa.Describir(b)}</seleccion>" : "<seleccion>nada</seleccion>");
         return t.Append("<peticion>").Append(peticion).Append("</peticion>").ToString();
     }

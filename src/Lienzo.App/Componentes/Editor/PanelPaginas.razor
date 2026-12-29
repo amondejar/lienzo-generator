@@ -1,0 +1,55 @@
+@* Las páginas de la web, en orden. *@
+<div class="grupo">
+    <ul class="paginas">
+        @foreach (var p in Sesion.Visible.Paginas)
+        {
+            <li @key="p.Id" class="@(p.Id == Sesion.Pagina.Id ? "activa" : "")">
+                <button type="button" class="pagina" aria-current="@(p.Id == Sesion.Pagina.Id ? "page" : null)" @onclick="@(() => Sesion.VerPagina(p.Id))">
+                    <RadzenIcon Icon="@(p.Prop("SoloSesion") == "true" ? "lock" : "web")" /><span><b>@p.Prop("Titulo")</b><small>@p.Prop("Ruta")</small></span>
+                </button>
+                @if (p.Id == Sesion.Pagina.Id)
+                {
+                    <div class="acciones">
+                        <button type="button" class="suelto" title="Subir" aria-label="Subir la página" @onclick="@(() => Mover(p, -1))"><RadzenIcon Icon="keyboard_arrow_up" /></button>
+                        <button type="button" class="suelto" title="Bajar" aria-label="Bajar la página" @onclick="@(() => Mover(p, 1))"><RadzenIcon Icon="keyboard_arrow_down" /></button>
+                        <button type="button" class="suelto" title="Duplicar" aria-label="Duplicar la página" @onclick="@(() => Intentar(() => Sesion.DuplicarPagina(p.Id)))"><RadzenIcon Icon="content_copy" /></button>
+                        <button type="button" class="suelto" title="Eliminar" aria-label="Eliminar la página" @onclick="@(() => Intentar(() => Sesion.Ejecutar(new Eliminar(p.Id))))"><RadzenIcon Icon="delete" /></button>
+                    </div>
+                }
+            </li>
+        }
+    </ul>
+    @if (error is not null) { <p class="error" role="alert">@error</p> }
+</div>
+<form class="grupo" @onsubmit="Nueva">
+    <div class="campo">
+        <label for="pagina-nueva">Página nueva</label>
+        <input id="pagina-nueva" class="rz-textbox" placeholder="Contacto" maxlength="80" @bind="titulo" />
+    </div>
+    <div class="acciones"><button type="submit" class="boton">Añadir página</button></div>
+</form>
+<p class="nota sola">La cabecera y el pie son de todas las páginas. Para cambiarlos, hazlo en cualquiera.</p>
+
+@code {
+    [Parameter, EditorRequired] public Sesion Sesion { get; set; } = default!;
+    string? titulo, error;
+
+    void Nueva() => Intentar(() =>
+    {
+        if (string.IsNullOrWhiteSpace(titulo)) throw new OperacionInvalida("Escribe un nombre para la página.");
+        Sesion.NuevaPagina(titulo.Trim());
+        titulo = null;
+    });
+
+    void Mover(Bloque p, int pasos) => Intentar(() =>
+    {
+        var i = Sesion.Documento.Raiz.Hijos.FindIndex(h => h.Id == p.Id) + pasos;
+        if (i >= 1 && i < Sesion.Documento.Raiz.Hijos.Count - 1) Sesion.Ejecutar(new Mover(p.Id, Documento.IdRaiz, i));
+    });
+
+    void Intentar(Action accion)
+    {
+        error = null;
+        try { accion(); } catch (OperacionInvalida e) { error = e.Message; }
+    }
+}

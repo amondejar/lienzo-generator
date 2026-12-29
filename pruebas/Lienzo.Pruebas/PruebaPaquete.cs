@@ -51,6 +51,7 @@ static class PruebaPaquete
             var id = crear.RequestMessage!.RequestUri!.AbsolutePath.Split('/')[^1];
             Comprobar("Crea una web en la carpeta elegida", crear.IsSuccessStatusCode && Directory.Exists(Path.Combine(carpeta, "webs", id)));
             Comprobar("Exporta el proyecto", (await http.GetByteArrayAsync($"/descargar/{id}/proyecto")).Length > 1000);
+            await ProbarWeb(programa, carpeta);
 
             var puente = Directory.EnumerateFiles(herramienta, "Lienzo.Puente.dll", SearchOption.AllDirectories).FirstOrDefault() ?? throw new Exception("El paquete no lleva el puente para Claude.");
             await using var mcp = await McpClient.CreateAsync(new StdioClientTransport(new()
@@ -75,6 +76,44 @@ static class PruebaPaquete
             if (lienzo is not null) await Cerrar(lienzo);
             try { Directory.Delete(carpeta, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* Windows puede tardar en soltar los archivos. */ }
         }
+    }
+
+    /// <summary>La web de una carpeta, con datos y sesión: se genera, se compila con los paquetes de verdad y se abre.</summary>
+    static async Task ProbarWeb(string programa, string carpeta)
+    {
+        var web = Path.Combine(carpeta, "Tienda.Web");
+        Directory.CreateDirectory(Path.Combine(web, "diseno"));
+        var plantilla = Plantillas.Paginas.First(p => p.Clave == "tienda");
+        await File.WriteAllBytesAsync(Path.Combine(web, "diseno", "datos.json"), plantilla.Datos!());
+        await File.WriteAllBytesAsync(Path.Combine(web, "diseno", "proyecto.json"), System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(plantilla.Crear("Tienda"), Documento.Json));
+        await Orden(programa, ["--web", web, "--generar"], carpeta);
+        Comprobar("Generar otra vez no cambia nada", (await Orden(programa, ["--web", web, "--generar"], carpeta)).Contains("ya estaba al día"));
+        await Orden("dotnet", ["build"], web);
+        Comprobar("La web de una carpeta compila", true);
+
+        var puerto = PuertoLibre();
+        var inicio = new ProcessStartInfo("dotnet", ["run", "--no-build", "--no-launch-profile", "--urls", $"http://localhost:{puerto}"]) { WorkingDirectory = web, RedirectStandardOutput = true, RedirectStandardError = true };
+        inicio.Environment["ASPNETCORE_ENVIRONMENT"] = "Development";
+        var p = Process.Start(inicio)!;
+        try
+        {
+            p.OutputDataReceived += (_, _) => { };
+            p.ErrorDataReceived += (_, _) => { };
+            p.BeginOutputReadLine();
+            p.BeginErrorReadLine();
+            using var http = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false }) { BaseAddress = new($"http://localhost:{puerto}") };
+            var html = "";
+            for (var i = 0; i < 100 && html.Length == 0 && !p.HasExited; i++) { try { html = await http.GetStringAsync("/"); } catch (HttpRequestException) { await Task.Delay(300); } }
+            Comprobar("Se abre, aunque sus servicios no estén", html.Contains("Aceite del molino a tu casa") && html.Contains("no podemos consultar"));
+            foreach (var a in Regex.Matches(html, "(?:src|href)=\"([^\"]+\\.(?:js|css))\"").Select(m => m.Groups[1].Value).Distinct())
+            {
+                using var r = await http.GetAsync("/" + a.TrimStart('/'));
+                if (!r.IsSuccessStatusCode) throw new Exception($"A la web le falta {a}: {(int)r.StatusCode}");
+            }
+            using var privada = await http.GetAsync("/pedidos");
+            Comprobar("Una página privada manda a entrar", privada.Headers.Location?.ToString() == "/bff/login?returnUrl=%2Fpedidos");
+        }
+        finally { await Cerrar(p); }
     }
 
     static void Comprobar(string nombre, bool bien)

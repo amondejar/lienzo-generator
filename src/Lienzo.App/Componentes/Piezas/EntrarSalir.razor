@@ -1,0 +1,25 @@
+@inject NavigationManager Navegacion
+@* La sesión la guarda el gateway. Aquí solo se sabe si alguien ha entrado y cómo se llama. *@
+<span class="pz-sesion" style="@Style" @attributes="Atributos">
+    @if (Dentro ?? Http?.User.Identity?.IsAuthenticated == true)
+    {
+        @if (VerNombre) { <span>@(Nombre ?? Http?.User.Identity?.Name)</span> }
+        <a href="/bff/logout" class="rz-link" data-enhance-nav="false">@TextoSalir</a>
+    }
+    else
+    {
+        <a href="@($"/bff/login?returnUrl={Uri.EscapeDataString(new Uri(Navegacion.Uri).PathAndQuery)}")" class="rz-link" data-enhance-nav="false">@Text</a>
+    }
+</span>
+
+@code {
+    [CascadingParameter] HttpContext? Http { get; set; }
+    [Parameter] public string Text { get; set; } = "Entrar";
+    [Parameter] public string TextoSalir { get; set; } = "Salir";
+    [Parameter] public bool VerNombre { get; set; }
+    [Parameter] public string? Style { get; set; }
+    /// <summary>Para enseñarlo en el editor, donde nadie ha entrado de verdad.</summary>
+    [Parameter] public bool? Dentro { get; set; }
+    [Parameter] public string? Nombre { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? Atributos { get; set; }
+}

@@ -1,0 +1,25 @@
+@* Un enlace con aspecto de botón. Es un <a> de verdad: funciona sin conexión permanente y se puede abrir en otra pestaña. *@
+<a href="@Path" @attributes="Atributos" style="@($"text-decoration: none; {Style}")"
+   class="rz-button rz-button-@(Tamano) rz-variant-@(Variant.ToString().ToLowerInvariant()) rz-@(ButtonStyle.ToString().ToLowerInvariant()) rz-shade-default @(string.IsNullOrEmpty(Text) && !string.IsNullOrEmpty(Icon) ? "rz-button-icon-only" : "")"
+   data-enhance-nav="@(DelGateway(Path) ? "false" : null)">
+    <span class="rz-button-box">
+        @if (!string.IsNullOrEmpty(Icon)) { <i class="notranslate rz-button-icon-left rzi" aria-hidden="true">@Icon</i> }
+        @if (!string.IsNullOrEmpty(Text)) { <span class="rz-button-text">@Text</span> }
+    </span>
+</a>
+
+@code {
+    [Parameter] public string? Path { get; set; }
+    [Parameter] public string? Text { get; set; }
+    [Parameter] public string? Icon { get; set; }
+    [Parameter] public string? Style { get; set; }
+    [Parameter] public ButtonStyle ButtonStyle { get; set; } = ButtonStyle.Primary;
+    [Parameter] public Variant Variant { get; set; } = Variant.Filled;
+    [Parameter] public ButtonSize Size { get; set; } = ButtonSize.Medium;
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? Atributos { get; set; }
+
+    string Tamano => Size switch { ButtonSize.Large => "lg", ButtonSize.Small => "sm", ButtonSize.ExtraSmall => "xs", _ => "md" };
+
+    /// <summary>Entrar y salir los atiende el gateway: el navegador tiene que ir de verdad.</summary>
+    public static bool DelGateway(string? enlace) => enlace?.StartsWith("/bff/", StringComparison.Ordinal) == true;
+}

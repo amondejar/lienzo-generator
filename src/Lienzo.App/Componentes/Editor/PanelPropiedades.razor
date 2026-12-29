@@ -18,13 +18,27 @@
             </div>
         </div>
     }
+    @if (b.Tipo == "Seccion" && Sesion.Visible.ZonaDe(b.Id)?.Tipo == Documento.Pagina)
+    {
+        <div class="grupo">
+            <div class="campo">
+                <span class="etiqueta">Que se vea en todas las páginas</span>
+                <div class="acciones">
+                    <button type="button" class="boton" @onclick="@(() => Aplicar(new Mover(b.Id, Documento.IdCabecera, int.MaxValue)))">Como cabecera</button>
+                    <button type="button" class="boton" @onclick="@(() => Aplicar(new Mover(b.Id, Documento.IdPie, 0)))">Como pie</button>
+                </div>
+            </div>
+        </div>
+    }
     @* La clave incluye el bloque: al cambiar de selección los campos empiezan limpios. *@
+    @if (Sesion.Visible.ZonaDe(b.Id) is { Tipo: not Documento.Pagina } comun) { <p class="nota sola">Está en @(comun.Tipo == Documento.Cabecera ? "la cabecera" : "el pie"): se ve en todas las páginas.</p> }
     @if (def.Props.Count > 0)
     {
         <div class="grupo">
-            @foreach (var p in def.Props)
+            @foreach (var p in def.Props.Where(p => SeUsa(b, p)))
             {
-                <CampoValor @key="@(b.Id + p.Nombre)" Def="p" Valor="@b.Prop(p.Nombre)" ProyectoId="@Sesion.Id" AlCambiar="@(v => Aplicar(new CambiarPropiedad(b.Id, p.Nombre, v)))" />
+                <CampoValor @key="@(b.Id + p.Nombre)" Def="p" Valor="@b.Prop(p.Nombre)" ProyectoId="@Sesion.Id" Elegir="Opciones(b, p)" Huecos="Huecos(b, p)" Enlaces="Enlaces"
+                            AlCambiar="@(v => p.Tipo is TipoValor.Entidad or TipoValor.Accion ? Aplicar([.. Plantillas.AlElegir(Sesion.Documento, Sesion.Datos, b, p.Nombre, v)]) : Aplicar(new CambiarPropiedad(b.Id, p.Nombre, v)))" />
             }
         </div>
     }
@@ -42,29 +56,18 @@
 else
 {
     var d = Sesion.Visible;
+    var pagina = Sesion.Pagina;
     <header class="cabecera-panel"><RadzenIcon Icon="web" /><h2>Página</h2></header>
     <div class="grupo">
-        <h3>Tema</h3>
-        <div class="temas">
-            @foreach (var t in Catalogo.Temas)
-            {
-                var radzen = Radzen.Themes.All.First(x => x.Value == t.Valor);
-                <button type="button" aria-pressed="@(d.Tema == t.Valor ? "true" : "false")" @onclick="@(() => Aplicar(new CambiarPagina(Tema: t.Valor)))">
-                    <i style="background: linear-gradient(90deg, @radzen.Primary 0 34%, @radzen.Secondary 34% 67%, @radzen.Base 67%)"></i>@t.Nombre
-                </button>
-            }
-        </div>
-    </div>
-    <div class="grupo">
-        <h3>Datos de la página</h3>
-        <CampoValor Def="DefTitulo" Valor="@d.Titulo" AlCambiar="@(v => Aplicar(new CambiarPagina(Titulo: v ?? "")))" />
-        <CampoValor Def="DefDescripcion" Valor="@d.Descripcion" AlCambiar="@(v => Aplicar(new CambiarPagina(Descripcion: v ?? "")))" />
-        <CampoValor Def="DefRuta" Valor="@d.Ruta" AlCambiar="@(v => Aplicar(new CambiarPagina(Ruta: v ?? "/")))" />
+        @foreach (var p in Catalogo.De(pagina).Props.Where(p => p.Nombre != "SoloSesion" || Sesion.Datos.ConSesion || pagina.Prop("SoloSesion") == "true"))
+        {
+            <CampoValor @key="@(pagina.Id + p.Nombre)" Def="p" Valor="@pagina.Prop(p.Nombre)" AlCambiar="@(v => Aplicar(new CambiarPropiedad(pagina.Id, p.Nombre, v)))" />
+        }
     </div>
     <div class="grupo">
         <h3>Revisión</h3>
-        @{ var notas = Revision.Revisar(d); }
-        @if (d.Raiz.Hijos.Count == 0) { <p class="nota">Cuando haya contenido, aquí verás avisos de accesibilidad y buscadores.</p> }
+        @{ var notas = Revision.Revisar(d, Sesion.Datos, pagina); }
+        @if (pagina.Hijos.Count == 0 && notas.Count == 0) { <p class="nota">Cuando haya contenido, aquí verás avisos de accesibilidad y buscadores.</p> }
         else if (notas.Count == 0) { <p class="nota bien"><RadzenIcon Icon="check_circle" />No hay avisos.</p> }
         else
         {
@@ -76,14 +79,22 @@ else
             </ul>
         }
     </div>
+    <div class="grupo">
+        <h3>Tema de toda la web</h3>
+        <div class="temas">
+            @foreach (var t in Catalogo.Temas)
+            {
+                var radzen = Radzen.Themes.All.First(x => x.Value == t.Valor);
+                <button type="button" aria-pressed="@(d.Tema == t.Valor ? "true" : "false")" @onclick="@(() => Aplicar(new CambiarWeb(Tema: t.Valor)))">
+                    <i style="background: linear-gradient(90deg, @radzen.Primary 0 34%, @radzen.Secondary 34% 67%, @radzen.Base 67%)"></i>@t.Nombre
+                </button>
+            }
+        </div>
+    </div>
 }
 
 @code {
     [Parameter, EditorRequired] public Sesion Sesion { get; set; } = default!;
-
-    static readonly DefValor DefTitulo = new("titulo", "Título de la pestaña", TipoValor.Texto),
-        DefDescripcion = new("descripcion", "Descripción para buscadores", TipoValor.TextoLargo),
-        DefRuta = new("ruta", "Ruta", TipoValor.Texto);
 
     string? errorReparto;
 
@@ -92,6 +103,61 @@ else
         try { Sesion.Ejecutar(ops); return null; }
         catch (OperacionInvalida e) { return e.Message; }
     }
+
+    // Lo que se puede elegir en cada propiedad sale de los datos de la web y de lo que rodea al bloque.
+
+    Bloque? Rodea(Bloque b, params string[] tipos) => Sesion.Visible.Ancestros(b.Id).LastOrDefault(a => tipos.Contains(a.Tipo));
+
+    /// <summary>Si tiene sentido enseñar esa propiedad ahora: sin datos, un formulario no tiene nada que elegir.</summary>
+    bool SeUsa(Bloque b, DefValor p) => b.Tipo switch
+    {
+        "Formulario" => p.Nombre switch { "Datos" => Sesion.Datos.Servicios.Count > 0 || b.Prop("Datos") is not null, "Accion" => b.Prop("Datos") is not null, "Mensaje" => string.IsNullOrEmpty(b.Prop("AlTerminar")), _ => true },
+        "Lista" => p.Nombre switch { "Buscar" => Sesion.Datos.Buscar(b.Prop("Datos"))?.Buscar == true, "Relacion" => Rodea(b, "Ficha") is not null, _ => true },
+        // Lo que manda el servicio no se elige aquí.
+        _ when p.Nombre == "Obligatorio" && Campo(b) is { Obligatorio: true } => false,
+        "Opcion" => p.Nombre != "Opciones" || Campo(b) is null,
+        _ => true,
+    };
+
+    /// <summary>El campo del servicio que rellena un bloque de formulario.</summary>
+    CampoDatos? Campo(Bloque b) => Rodea(b, "Formulario") is { } f && Sesion.Datos.Buscar(f.Prop("Datos")) is { } e && b.Prop("Dato") is { } dato
+        ? (e.Operacion(f.Prop("Accion"))?.Campos ?? e.Campos).FirstOrDefault(c => c.Nombre.Equals(dato, StringComparison.OrdinalIgnoreCase)) : null;
+
+    IReadOnlyList<Opcion>? Opciones(Bloque b, DefValor p)
+    {
+        var datos = Sesion.Datos;
+        switch (p.Tipo)
+        {
+            case TipoValor.Entidad: return [.. datos.Entidades.Select(x => new Opcion(DatosWeb.Clave(x.Servicio, x.Entidad), datos.Servicios.Count > 1 ? $"{x.Entidad.EnPlural} ({x.Servicio.Nombre})" : x.Entidad.EnPlural))];
+            case TipoValor.Orden when datos.Buscar(b.Prop("Datos")) is { } e:
+                return [.. e.Orden!.SelectMany(o => (IEnumerable<Opcion>)[new(o, $"{e.Campo(o)?.Nombrado ?? o}, de menor a mayor"), new("-" + o, $"{e.Campo(o)?.Nombrado ?? o}, de mayor a menor")])];
+            case TipoValor.Campo when datos.Buscar(b.Prop("Datos")) is { } e && Rodea(b, "Ficha")?.Prop("Datos") is { } ficha:
+                return [.. e.Filtros!.Select(e.Campo).OfType<CampoDatos>().Where(c => c.Referencia == ficha).Select(c => new Opcion(c.Nombre, c.Nombrado))];
+            case TipoValor.Accion when b.Tipo == "Formulario" && datos.Buscar(b.Prop("Datos")) is { } e:
+                var enSuFicha = Rodea(b, "Ficha")?.Prop("Datos") == b.Prop("Datos");
+                return [.. e.Acciones!.Contains("crear") ? [new("crear", "Crear uno nuevo")] : Array.Empty<Opcion>(), .. enSuFicha && e.Acciones!.Contains("cambiar") ? [new("cambiar", "Guardar los cambios")] : Array.Empty<Opcion>(),
+                    .. enSuFicha ? e.Operaciones!.Select(o => new Opcion(o.Nombre, o.Nombrada)) : []];
+            case TipoValor.Accion when datos.Buscar(Rodea(b, "Lista", "Ficha")?.Prop("Datos")) is { } e:
+                return [.. e.Operaciones!.Select(o => new Opcion(o.Nombre, o.Nombrada)), .. e.Acciones!.Contains("borrar") ? [new("borrar", "Borrar")] : Array.Empty<Opcion>()];
+            case TipoValor.Dato when Rodea(b, "Formulario") is { } f && datos.Buscar(f.Prop("Datos")) is { } e:
+                return [.. (e.Operacion(f.Prop("Accion"))?.Campos ?? e.Campos).Where(c => !c.SoloLectura && c.Tipo != TipoDato.Otro).Select(c => new Opcion(c.Nombre, c.Nombrado))];
+            case TipoValor.Orden or TipoValor.Campo or TipoValor.Accion: return [];
+            default: return null;
+        }
+    }
+
+    /// <summary>Los datos que se pueden escribir entre llaves en un texto o un enlace de una lista o una ficha.</summary>
+    IReadOnlyList<Opcion> Huecos(Bloque b, DefValor p)
+    {
+        if (p.Tipo is not (TipoValor.Texto or TipoValor.TextoLargo or TipoValor.Enlace) || Catalogo.EsCampo(b.Tipo) || b.Tipo is "Lista" or "Ficha" or "Formulario") return [];
+        if (Sesion.Datos.Buscar(Rodea(b, "Lista", "Ficha")?.Prop("Datos")) is not { } e) return [];
+        return p.Tipo == TipoValor.Enlace ? [new("id", "Identificador")] : [.. Nucleo.Huecos.Visibles(e).Select(c => new Opcion(c.Nombre, c.Nombrado))];
+    }
+
+    /// <summary>A dónde se puede ir: las páginas y las secciones con nombre.</summary>
+    IReadOnlyList<Opcion> Enlaces => [.. Sesion.Visible.Paginas.Select(p => new Opcion(p.Prop("Ruta")!, p.Prop("Titulo") ?? "")),
+        .. Sesion.Visible.Paginas.SelectMany(p => p.Hijos).Select(s => s.Prop("id")).OfType<string>().Distinct().Select(a => new Opcion("#" + a, "Sección")),
+        .. Sesion.Datos.ConSesion ? [new("/bff/login?returnUrl=/", "Entrar"), new("/bff/logout", "Salir")] : Array.Empty<Opcion>()];
 
     // Al reducir columnas, el contenido de las que sobran pasa a la última que queda: no se pierde nada.
     void Repartir(Bloque fila, int n)

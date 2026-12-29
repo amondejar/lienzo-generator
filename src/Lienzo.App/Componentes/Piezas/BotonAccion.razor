@@ -1,0 +1,24 @@
+@* Un botón que hace algo en un servicio. Es un formulario de una sola tecla: un enlace no debe cambiar datos. *@
+<form method="post" @formname="@Nombre" @onsubmit="AlPulsar" data-enhance style="display: contents">
+    <AntiforgeryToken />
+    <div class="pz-accion" style="@Style" onclick="@Pregunta" @attributes="Atributos">
+        <RadzenButton ButtonType="ButtonType.Submit" Text="@Text" Icon="@Icon" ButtonStyle="@ButtonStyle" Variant="@Variant" Size="@Size" />
+        @if (Fallo is not null) { <p class="pz-fallo" role="alert">@Fallo</p> }
+    </div>
+</form>
+
+@code {
+    [Parameter, EditorRequired] public string Nombre { get; set; } = "";
+    [Parameter] public EventCallback AlPulsar { get; set; }
+    [Parameter] public string? Text { get; set; }
+    [Parameter] public string? Icon { get; set; }
+    [Parameter] public string? Style { get; set; }
+    [Parameter] public ButtonStyle ButtonStyle { get; set; } = ButtonStyle.Primary;
+    [Parameter] public Variant Variant { get; set; } = Variant.Filled;
+    [Parameter] public ButtonSize Size { get; set; } = ButtonSize.Medium;
+    [Parameter] public string? Preguntar { get; set; }
+    [Parameter] public string? Fallo { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? Atributos { get; set; }
+
+    string? Pregunta => string.IsNullOrWhiteSpace(Preguntar) ? null : $"return confirm({System.Text.Json.JsonSerializer.Serialize(Preguntar)})";
+}

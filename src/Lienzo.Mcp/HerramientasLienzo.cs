@@ -35,14 +35,17 @@ public sealed class HerramientasLienzo(Almacen almacen)
     public string LeerGuia() => GuiaIa.Completa;
 
     [McpServerTool(Name = "leer_pagina", Title = "Leer una página", ReadOnly = true, OpenWorld = false)]
-    [Description("Devuelve la página en JSON, con el id de cada bloque, y lo que la persona tiene seleccionado en el editor.")]
-    public CallToolResult LeerPagina([Description("Identificador del proyecto, de listar_proyectos.")] string proyecto) => Hacer(() =>
+    [Description("Devuelve una página en JSON, con el id de cada bloque, más la cabecera, el pie, la lista de las otras páginas, los datos de los servicios y lo que la persona tiene seleccionado en el editor.")]
+    public CallToolResult LeerPagina(
+        [Description("Identificador del proyecto, de listar_proyectos.")] string proyecto,
+        [Description("Id o dirección (/contacto) de la página. Sin él, la que la persona está viendo.")] string? pagina = null) => Hacer(() =>
     {
         var s = Abrir(proyecto);
+        var vista = Pagina(s, pagina);
         var notas = new List<string>();
         if (s.Seleccion is { } id && s.Documento.Raiz.Buscar(id) is { } b) notas.Add($"Bloque seleccionado en el editor: {b.Id} ({GuiaIa.Describir(b)}).");
         if (s.Propuesta is { } p) notas.Add($"Hay una propuesta de {p.Autor} sin responder (propuesta: {p.Id}). Abajo está la página SIN esos cambios.");
-        return string.Join("\n", [.. notas, GuiaIa.Pagina(s.Documento)]);
+        return string.Join("\n", [.. notas, GuiaIa.Web(s.Documento, s.Datos, vista)]);
     });
 
     [McpServerTool(Name = "proponer_cambios", Title = "Proponer cambios", Destructive = false, Idempotent = false, OpenWorld = false)]
@@ -54,9 +57,11 @@ public sealed class HerramientasLienzo(Almacen almacen)
         [Description("Identificador del proyecto, de listar_proyectos.")] string proyecto,
         [Description("Qué cambia y por qué, en una frase, en el idioma de la persona.")] string resumen,
         [Description(GuiaIa.Formato)] JsonObject[] operaciones,
-        McpServer servidor) => Hacer(() =>
+        McpServer servidor,
+        [Description("Id o dirección de la página a la que se refiere «pagina» en las operaciones. Sin él, la que la persona está viendo.")] string? pagina = null) => Hacer(() =>
     {
-        var p = Abrir(proyecto).Proponer(Autor(servidor.ClientInfo), resumen, LectorOperaciones.Leer(operaciones));
+        var s = Abrir(proyecto);
+        var p = s.Proponer(Autor(servidor.ClientInfo), resumen, LectorOperaciones.Leer(operaciones, Pagina(s, pagina).Id));
         return $"Propuesta enviada (propuesta: {p.Id}, cambios: {p.Cambios.Count}). Todavía no está aplicada: la persona debe aceptarla o descartarla en Lienzo.";
     });
 
@@ -75,10 +80,13 @@ public sealed class HerramientasLienzo(Almacen almacen)
 
     [McpServerTool(Name = "revisar_pagina", Title = "Revisar la página", ReadOnly = true, OpenWorld = false)]
     [Description("Pasa la revisión de accesibilidad y buscadores de Lienzo. Si hay una propuesta pendiente, revisa cómo quedaría.")]
-    public CallToolResult RevisarPagina([Description("Identificador del proyecto.")] string proyecto) => Hacer(() =>
+    public CallToolResult RevisarPagina(
+        [Description("Identificador del proyecto.")] string proyecto,
+        [Description("Id o dirección de la página. Sin él, la que la persona está viendo.")] string? pagina = null) => Hacer(() =>
     {
         var s = Abrir(proyecto);
-        var notas = Revision.Revisar(s.Propuesta?.Resultado ?? s.Documento);
+        var doc = s.Propuesta?.Resultado ?? s.Documento;
+        var notas = Revision.Revisar(doc, s.Datos, pagina is null ? doc.Paginas.FirstOrDefault(p => p.Id == s.Pagina.Id) ?? doc.Paginas.First() : Buscar(doc, pagina));
         return (s.Propuesta is null ? "" : "Con la propuesta pendiente aplicada:\n") + (notas.Count == 0 ? "No hay avisos."
             : string.Join("\n", notas.Select(n => $"- {n.Mensaje}{(n.BloqueId is null ? "" : $" (bloque {n.BloqueId})")}")));
     });
@@ -91,6 +99,12 @@ public sealed class HerramientasLienzo(Almacen almacen)
             : nombre.Contains("copilot", StringComparison.OrdinalIgnoreCase) || nombre.Contains("visual studio", StringComparison.OrdinalIgnoreCase) ? "Copilot (MCP)"
             : "Tu IA (MCP)";
     }
+
+    static Bloque Pagina(Sesion s, string? pagina) => string.IsNullOrWhiteSpace(pagina)
+        ? s.Documento.Paginas.FirstOrDefault(p => p.Id == s.Pagina.Id) ?? s.Documento.Paginas.First() : Buscar(s.Documento, pagina);
+
+    static Bloque Buscar(Documento doc, string pagina) => doc.Paginas.FirstOrDefault(p => p.Id == pagina || p.Prop("Ruta") == pagina)
+        ?? throw new OperacionInvalida($"No existe esa página. Hay estas: {string.Join(", ", doc.Paginas.Select(p => p.Prop("Ruta")))}.");
 
     Sesion Abrir(string id) => almacen.Abrir(id) ?? throw new OperacionInvalida("No existe ese proyecto. Usa listar_proyectos para ver los identificadores.");
 

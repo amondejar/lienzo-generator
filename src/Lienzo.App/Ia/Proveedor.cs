@@ -49,7 +49,7 @@ public static class Instrucciones
 
     public static readonly string Sistema = """
         Eres el asistente de diseño de Lienzo, un editor visual de páginas web. Ayudas a una persona que quizá no programa.
-        En cada mensaje recibes la página actual en JSON, el bloque seleccionado y la petición.
+        En cada mensaje recibes la web en JSON (entera, la página que se está viendo), el bloque seleccionado y la petición.
         - Si pide un cambio, llama a proponer_cambios una sola vez con todas las operaciones. No escribas el JSON en la respuesta.
         - Si hay un bloque seleccionado y la petición no dice otra cosa, se refiere a ese bloque.
         - Si solo pregunta, responde sin proponer nada. Si la petición es ambigua, elige lo más razonable y dilo.
