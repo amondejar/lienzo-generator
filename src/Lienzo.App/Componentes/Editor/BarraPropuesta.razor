@@ -1,0 +1,17 @@
+@* Siempre a la vista mientras haya una propuesta, venga del panel o de otro programa. *@
+<div class="propuesta" role="region" aria-label="Propuesta de @Propuesta.Autor">
+    <RadzenIcon Icon="auto_awesome" />
+    <p aria-live="polite"><b>@Propuesta.Autor propone:</b> @Propuesta.Resumen</p>
+    <div class="segmentos" role="group" aria-label="Comparar">
+        <button type="button" aria-pressed="@(Sesion.VerAntes ? "true" : "false")" @onclick="@(() => Sesion.Comparar(true))">Antes</button>
+        <button type="button" aria-pressed="@(Sesion.VerAntes ? "false" : "true")" @onclick="@(() => Sesion.Comparar(false))">Después</button>
+    </div>
+    <button type="button" class="boton" @onclick="@(() => AlDecidir.InvokeAsync((Propuesta.Id, false)))">Descartar</button>
+    <button type="button" class="boton principal" @onclick="@(() => AlDecidir.InvokeAsync((Propuesta.Id, true)))">Aceptar</button>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Sesion Sesion { get; set; } = default!;
+    [Parameter, EditorRequired] public Propuesta Propuesta { get; set; } = default!;
+    [Parameter] public EventCallback<(string Id, bool Si)> AlDecidir { get; set; }
+}

@@ -1,0 +1,107 @@
+@implements IDisposable
+@inject ConexionClaudeEscritorio Conexion
+@inject MonitorMcp Monitor
+@inject NavigationManager Navegacion
+@inject IJSRuntime JS
+
+@if (error is not null) { <p class="error" role="alert">@error</p> }
+@if (ficheros.Count == 0)
+{
+    <p>No encuentro Claude para escritorio en este equipo. <a href="https://claude.com/download" target="_blank" rel="noopener">Instálalo</a>, ábrelo una vez y vuelve a comprobar.</p>
+    <button type="button" class="boton" @onclick="Mirar">Comprobar otra vez</button>
+}
+else if (confirmar)
+{
+    <p>Voy a añadir Lienzo a la configuración de Claude, en este archivo:</p>
+    @if (ficheros.Count > 1)
+    {
+        <div class="opciones-archivo" role="radiogroup" aria-label="Archivo de configuración">
+            @foreach (var f in ficheros) { <label><input type="radio" name="archivo" checked="@(f == fichero)" @onchange="@(() => fichero = f)" /><code>@f</code></label> }
+        </div>
+        <p class="nota">Hay varios. El primero es el que se ha usado más recientemente.</p>
+    }
+    else { <p><code class="ruta">@fichero</code></p> }
+    <p class="nota">Antes guardo una copia al lado. No cambio nada más del archivo.</p>
+    <div class="acciones">
+        <button type="button" class="boton principal" @onclick="Conectar">Añadir Lienzo</button>
+        <button type="button" class="boton" @onclick="@(() => confirmar = false)">Cancelar</button>
+    </div>
+}
+else if (alDia == true)
+{
+    @if (reciente is { } r) { <p class="nota bien" role="status"><RadzenIcon Icon="check_circle" />Claude está conectado. Última conexión: @r.ToString("H:mm").</p> }
+    else
+    {
+        <p>Lienzo ya está en la configuración de Claude. Ahora:</p>
+        <ol class="pasos-lista">
+            <li>Cierra Claude del todo, no solo la ventana, y vuelve a abrirlo.</li>
+            <li>Escribe en Claude: <em>«¿Qué webs tengo en Lienzo?»</em></li>
+        </ol>
+        <p class="nota" role="status">Esperando la primera conexión…</p>
+    }
+    <button type="button" class="enlace" @onclick="Desconectar">Quitar Lienzo de Claude</button>
+}
+else
+{
+    @if (alDia == false) { <p>La conexión es de una versión anterior de Lienzo. Actualízala para que funcione.</p> }
+    <button type="button" class="boton principal" @onclick="@(() => { error = null; confirmar = true; })">@(alDia == false ? "Actualizar la conexión" : "Conectar con Claude")</button>
+}
+@if (copia is not null) { <p class="nota">Copia del archivo anterior: <code class="ruta">@copia</code></p> }
+
+<details class="otros">
+    <summary>Conectar otro programa o hacerlo a mano</summary>
+    <p>Claude Code, en un terminal:</p>
+    <pre><code>claude mcp add --transport http --scope user lienzo @direccion</code></pre>
+    <p>Copilot en Visual Studio: crea un archivo <code>.mcp.json</code> en la carpeta de tu solución con esto:</p>
+    <pre><code>@($$"""{ "servers": { "lienzo": { "type": "http", "url": "{{direccion}}" } } }""")</code></pre>
+    @if (manual is not null)
+    {
+        <p>Claude para escritorio: en Ajustes, busca los servidores MCP locales, pulsa «Edit config» y añade esto:</p>
+        <pre><code>@manual</code></pre>
+    }
+    @if (Monitor.Otro is { } o) { <p class="nota bien"><RadzenIcon Icon="check_circle" />Otro programa se ha conectado a las @o.ToString("H:mm").</p> }
+</details>
+
+@code {
+    [Parameter] public EventCallback<bool> AlCambiar { get; set; }
+    IReadOnlyList<string> ficheros = [];
+    string fichero = "", direccion = "";
+    string? error, copia, manual;
+    bool confirmar;
+    bool? alDia;
+    DateTime? reciente;
+
+    protected override async Task OnInitializedAsync()
+    {
+        direccion = Navegacion.BaseUri.TrimEnd('/') + "/mcp";
+        Monitor.Cambio += AlConectar;
+        await Mirar();
+    }
+
+    async Task Mirar()
+    {
+        try
+        {
+            ficheros = Conexion.Ficheros();
+            fichero = ficheros.FirstOrDefault(f => Conexion.AlDia(f, direccion) is not null) ?? ficheros.FirstOrDefault() ?? "";
+            alDia = fichero.Length > 0 ? Conexion.AlDia(fichero, direccion) : null;
+            manual = Conexion.Texto(direccion);
+            reciente = Monitor.Escritorio;
+        }
+        catch (ErrorIa e) { error = e.Message; }
+        await AlCambiar.InvokeAsync(alDia == true);
+    }
+
+    async Task Conectar() => await Cambiar(() => copia = Conexion.Conectar(fichero, direccion));
+    async Task Desconectar() => await Cambiar(() => copia = Conexion.Desconectar(fichero));
+
+    async Task Cambiar(Action accion)
+    {
+        (error, confirmar) = (null, false);
+        try { accion(); } catch (ErrorIa e) { error = e.Message; }
+        await Mirar();
+    }
+
+    void AlConectar() => _ = InvokeAsync(() => { reciente = Monitor.Escritorio; StateHasChanged(); });
+    public void Dispose() => Monitor.Cambio -= AlConectar;
+}

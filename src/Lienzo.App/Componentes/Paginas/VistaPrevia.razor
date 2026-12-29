@@ -1,0 +1,39 @@
+@page "/vista/{Id}"
+@rendermode App.ModoSinPrevio
+@implements IDisposable
+@inject Almacen Almacen
+@inject IJSRuntime JS
+
+@if (sesion is not null)
+{
+    <PageTitle>@sesion.Documento.Titulo</PageTitle>
+    <RadzenComponents />
+    <main><PintorBloques Documento="sesion.Documento" ProyectoId="@Id" RutaVista="@($"vista/{Id}")" /></main>
+}
+else
+{
+    <p style="padding: 2rem">Este proyecto no existe o no se puede abrir.</p>
+}
+
+@code {
+    [Parameter] public string Id { get; set; } = "";
+    Sesion? sesion;
+    string? tema;
+
+    protected override void OnInitialized()
+    {
+        try { sesion = Almacen.Abrir(Id); } catch (OperacionInvalida) { }
+        if (sesion is not null) sesion.Cambio += AlCambiar;
+        tema = sesion?.Documento.Tema;
+    }
+
+    void AlCambiar() => _ = InvokeAsync(async () =>
+    {
+        StateHasChanged();
+        if (tema == sesion!.Documento.Tema) return;
+        tema = sesion.Documento.Tema;
+        await JS.InvokeVoidAsync("eval", $"document.getElementById('tema').href='_content/Radzen.Blazor/css/{tema}-base.css'");
+    });
+
+    public void Dispose() { if (sesion is not null) sesion.Cambio -= AlCambiar; }
+}

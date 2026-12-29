@@ -1,0 +1,31 @@
+@* Los modelos los da cada cuenta: la lista se pide al proveedor, no está escrita aquí. *@
+@inject AjustesIa Ajustes
+<div class="campo">
+    <span class="etiqueta" id="@id">Modelo</span>
+    @if (modelos is null && error is null) { <p class="nota">Buscando los modelos de tu cuenta…</p> }
+    else if (error is not null) { <p class="error" role="alert">@error</p> }
+    else
+    {
+        <RadzenDropDown InputAttributes="@(new Dictionary<string, object> { ["aria-labelledby"] = id })" Data="modelos" TextProperty="Nombre" ValueProperty="Id" TValue="string"
+                        Value="@(Ajustes.Modelo(Proveedor.Clave) ?? PorDefecto)" ValueChanged="@((string v) => Ajustes.PonerModelo(Proveedor.Clave, v))" AllowFiltering="@(modelos!.Count > 10)" />
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IProveedorIa Proveedor { get; set; } = default!;
+    readonly string id = "m" + Bloque.NuevoId();
+    IReadOnlyList<ModeloIa>? modelos;
+    string? error;
+    string? PorDefecto => Proveedor is ProveedorClaude ? ProveedorClaude.PorDefecto(modelos!) : (modelos!.FirstOrDefault(m => m.Id == "auto") ?? modelos!.FirstOrDefault())?.Id;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            modelos = await Proveedor.ModelosAsync();
+            // Si el modelo guardado ya no existe en la cuenta, se vuelve al recomendado.
+            if (Ajustes.Modelo(Proveedor.Clave) is { } m ? modelos.All(x => x.Id != m) : true) Ajustes.PonerModelo(Proveedor.Clave, PorDefecto);
+        }
+        catch (ErrorIa e) { error = e.Message; }
+    }
+}

@@ -1,0 +1,34 @@
+@page "/ajustes"
+@rendermode App.ModoSinPrevio
+@inject AjustesIa Preferencias
+@inject IEnumerable<IProveedorIa> Proveedores
+
+<PageTitle>Ajustes de IA - Lienzo</PageTitle>
+<main class="portada ajustes">
+    <header><a href="@Destino"><img src="icono.svg" alt="" width="40" height="40" /></a><h1>Ajustes de IA</h1></header>
+    <p class="entradilla">Conecta las que quieras. Ninguna IA cambia tu web por su cuenta: siempre ves la propuesta y decides.</p>
+
+    <section aria-labelledby="t-copilot"><h2 id="t-copilot">Copilot en el editor</h2><ConexionCopilot AlCambiar="@(v => copilot = v)" /></section>
+    <section aria-labelledby="t-mcp"><h2 id="t-mcp">Claude con tu suscripción</h2>
+        <p>Le escribes desde la aplicación de Claude y las propuestas aparecen en Lienzo. El uso cuenta dentro de tu plan.</p>
+        <ConexionClaudeMcp /></section>
+    <section aria-labelledby="t-api"><h2 id="t-api">Claude en el editor, con clave de API</h2><ConexionClaudeApi AlCambiar="@(v => claude = v)" /></section>
+
+    @if (copilot && claude)
+    {
+        <section aria-labelledby="t-pref"><h2 id="t-pref">IA al abrir el editor</h2>
+            <div class="segmentos" role="group" aria-labelledby="t-pref">
+                @foreach (var p in Proveedores) { <button type="button" aria-pressed="@(Actual == p.Clave ? "true" : "false")" @onclick="@(() => Preferencias.Preferida = p.Clave)">@p.Nombre</button> }
+            </div>
+        </section>
+    }
+    <footer class="acciones"><a class="boton principal" href="@Destino">Volver</a><a class="boton" href="asistente">Repetir el asistente</a></footer>
+</main>
+
+@code {
+    [SupplyParameterFromQuery] public string? Volver { get; set; }
+    bool copilot, claude;
+    string Actual => Preferencias.Preferida ?? Proveedores.First().Clave;
+    // Solo se vuelve a un editor de Lienzo: una dirección escrita por otro no puede llevar fuera.
+    string Destino => Volver is { Length: 10 } id && id.All(char.IsAsciiLetterOrDigit) ? $"editar/{id}" : "/";
+}

@@ -1,0 +1,74 @@
+@page "/"
+@inject Almacen Almacen
+@inject NavigationManager Navegacion
+@inject AjustesIa Ajustes
+
+<PageTitle>Lienzo</PageTitle>
+<main class="portada">
+    <header><img src="icono.svg" alt="" width="40" height="40" /><h1>Lienzo</h1><a class="boton" href="ajustes" data-enhance-nav="false">Ajustes de IA</a></header>
+
+    <section aria-labelledby="t-nuevo">
+        <h2 id="t-nuevo">Empezar una web</h2>
+        <form method="post" @formname="crear" @onsubmit="Crear" class="tarjetas">
+            <AntiforgeryToken />
+            @foreach (var p in Plantillas.Paginas)
+            {
+                <button type="submit" name="Clave" value="@p.Clave" class="hoja">
+                    <span class="mini">@if (p.Clave == "blanco") { <RadzenIcon Icon="add" /> } else { <iframe src="muestra/@p.Clave" tabindex="-1" aria-hidden="true" loading="lazy"></iframe> }</span>
+                    <b>@p.Nombre</b><small>@p.Descripcion</small>
+                </button>
+            }
+        </form>
+    </section>
+
+    @if (proyectos.Count > 0)
+    {
+        <section aria-labelledby="t-tuyos">
+            <h2 id="t-tuyos">Tus proyectos</h2>
+            <div class="tarjetas">
+                @foreach (var p in proyectos)
+                {
+                    <div class="proyecto">
+                    <a class="hoja" href="editar/@p.Id" data-enhance-nav="false">
+                        <span class="mini"><iframe src="miniatura/@p.Id" tabindex="-1" aria-hidden="true" loading="lazy"></iframe></span>
+                        <b>@p.Nombre</b><small>@p.Modificado.ToString("d 'de' MMMM, H:mm", CultureInfo.GetCultureInfo("es-ES"))</small>
+                    </a>
+                    <form method="post" @formname="@($"apartar-{p.Id}")" @onsubmit="@(() => Apartar(p.Id))">
+                        <AntiforgeryToken />
+                        <button type="submit" title="Mover a la papelera" aria-label="Mover @p.Nombre a la papelera"><RadzenIcon Icon="delete" /></button>
+                    </form>
+                    </div>
+                }
+            </div>
+        </section>
+    }
+</main>
+
+@code {
+    [SupplyParameterFromForm] public string? Clave { get; set; }
+    IReadOnlyList<ResumenProyecto> proyectos = [];
+
+    protected override void OnInitialized()
+    {
+        // La primera vez se ofrece configurar la IA. Si se rechaza, no vuelve a salir solo.
+        if (!Ajustes.AsistenteVisto && Clave is null) Navegacion.NavigateTo("asistente");
+        proyectos = Almacen.Listar();
+    }
+
+    void Apartar(string id)
+    {
+        Almacen.Apartar(id);
+        Navegacion.NavigateTo("");
+    }
+
+    void Crear()
+    {
+        var plantilla = Plantillas.Paginas.FirstOrDefault(p => p.Clave == Clave);
+        if (plantilla.Crear is null) return;
+        var nombre = plantilla.Clave == "blanco" ? "Mi web" : plantilla.Nombre;
+        var usados = proyectos.Select(p => p.Nombre).ToHashSet();
+        var libre = nombre;
+        for (var i = 2; usados.Contains(libre); i++) libre = $"{nombre} {i}";
+        Navegacion.NavigateTo($"editar/{Almacen.Crear(plantilla.Crear(libre))}");
+    }
+}

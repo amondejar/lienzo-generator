@@ -1,0 +1,3 @@
+# LF en todas partes, también en Windows: los textos y plantillas que hay dentro del código salen iguales se compile donde se compile.
+* text=auto eol=lf
+*.png binary

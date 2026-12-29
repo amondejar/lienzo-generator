@@ -1,0 +1,65 @@
+@page "/asistente"
+@rendermode App.ModoSinPrevio
+@inject AjustesIa Preferencias
+@inject NavigationManager Navegacion
+
+<PageTitle>Configurar la IA - Lienzo</PageTitle>
+<main class="portada asistente">
+    <header><img src="icono.svg" alt="" width="40" height="40" /><h1>@Titulo</h1></header>
+
+    @switch (Actual)
+    {
+        case "elegir":
+            <p class="entradilla">La IA te propone cambios mientras diseñas. Los ves en el lienzo y tú los aceptas o los descartas. Puedes elegir varias.</p>
+            <div class="elecciones">
+                <label class="eleccion"><input type="checkbox" @bind="quiereCopilot" /><span><b>Copilot en el editor</b>Un panel dentro de Lienzo, con tu cuenta de GitHub. Hay plan gratuito.</span></label>
+                <label class="eleccion"><input type="checkbox" @bind="quiereMcp" /><span><b>Claude con tu suscripción</b>Le escribes desde la aplicación de Claude y las propuestas aparecen aquí. Sin pagar aparte.</span></label>
+                <label class="eleccion"><input type="checkbox" @bind="quiereApi" /><span><b>Claude en el editor</b>En el mismo panel que Copilot. Necesita una clave de API, que se paga por uso.</span></label>
+            </div>
+            break;
+        case "copilot": <ConexionCopilot AlCambiar="@(v => copilot = v)" /> break;
+        case "mcp": <ConexionClaudeMcp AlCambiar="@(v => mcp = v)" /> break;
+        case "api": <ConexionClaudeApi AlCambiar="@(v => api = v)" /> break;
+        case "fin":
+            <ul class="resumen">
+                @if (quiereCopilot) { <li>@Marca(copilot) Copilot en el editor@(copilot ? "" : ": sin conectar todavía")</li> }
+                @if (quiereMcp) { <li>@Marca(mcp) Claude con tu suscripción@(mcp ? "" : ": sin conectar todavía")</li> }
+                @if (quiereApi) { <li>@Marca(api) Claude en el editor@(api ? "" : ": sin conectar todavía")</li> }
+            </ul>
+            <p>@(copilot || api ? "Abre una web y pulsa la pestaña IA, a la derecha. Selecciona un bloque y pide, por ejemplo: «más cálido y con más aire»."
+                : mcp ? "Abre una web en Lienzo y pide cambios desde Claude. Las propuestas aparecerán sobre el lienzo."
+                : "Puedes conectarlas cuando quieras en Ajustes de IA, en la portada.")</p>
+            break;
+    }
+
+    <footer class="acciones">
+        @if (paso > 0) { <button type="button" class="boton" @onclick="@(() => paso--)">Atrás</button> }
+        @if (Actual == "fin") { <button type="button" class="boton principal" @onclick="Terminar">Empezar a diseñar</button> }
+        else { <button type="button" class="boton @(Actual == "elegir" || Hecho ? "principal" : "")" disabled="@(Pasos.Count == 2)" @onclick="@(() => paso++)">@(Actual == "elegir" || Hecho ? "Continuar" : "Dejarlo para después")</button> }
+        @if (paso == 0) { <button type="button" class="enlace" @onclick="Terminar">Ahora no</button> }
+        else { <span class="nota">Paso @(paso + 1) de @Pasos.Count</span> }
+    </footer>
+</main>
+
+@code {
+    bool quiereCopilot = true, quiereMcp = true, quiereApi, copilot, mcp, api;
+    int paso;
+
+    List<string> Pasos => ["elegir", .. quiereCopilot ? ["copilot"] : Array.Empty<string>(), .. quiereMcp ? ["mcp"] : Array.Empty<string>(), .. quiereApi ? ["api"] : Array.Empty<string>(), "fin"];
+    string Actual => Pasos[Math.Min(paso, Pasos.Count - 1)];
+    bool Hecho => Actual switch { "copilot" => copilot, "mcp" => mcp, "api" => api, _ => true };
+    string Titulo => Actual switch
+    {
+        "elegir" => "¿Qué IA quieres usar en Lienzo?", "copilot" => "Conecta Copilot", "mcp" => "Conecta Claude con tu suscripción", "api" => "Conecta Claude con una clave",
+        _ => copilot || mcp || api ? "Todo listo" : "Lo dejamos para otro momento",
+    };
+
+    static RenderFragment Marca(bool bien) => @<RadzenIcon Icon="@(bien ? "check_circle" : "radio_button_unchecked")" />;
+
+    void Terminar()
+    {
+        Preferencias.AsistenteVisto = true;
+        if (Preferencias.Preferida is null && api && !copilot) Preferencias.Preferida = "claude";
+        Navegacion.NavigateTo("/", forceLoad: true);
+    }
+}

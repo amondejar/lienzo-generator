@@ -1,0 +1,30 @@
+@using System.Text.RegularExpressions
+<div class="codigo" tabindex="0" aria-label="Código generado">
+    @foreach (var (linea, i) in Lineas.Select((l, i) => (l, i)))
+    {
+        <div class="@(linea.BloqueId is not null && linea.BloqueId == Seleccion ? "marcada" : "") @(linea.BloqueId is not null ? "pulsable" : "")"
+             @onclick="@(() => linea.BloqueId is { } id ? AlSeleccionar.InvokeAsync(id) : Task.CompletedTask)"><i>@(i + 1)</i><code>@Colorear(linea.Texto)</code></div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<LineaCodigo> Lineas { get; set; } = [];
+    [Parameter] public string? Seleccion { get; set; }
+    [Parameter] public EventCallback<string> AlSeleccionar { get; set; }
+
+    static readonly Regex ReTrozos = new("""(?<c>//.*$)|(?<t></?[A-Za-z][\w]*|/?>)|(?<a>(?<= )@?[\w-]+(?:-\w+)*(?==))|(?<s>"[^"]*")|(?<d>@[A-Za-z]+)""", RegexOptions.Compiled);
+
+    static MarkupString Colorear(string linea)
+    {
+        var sb = new System.Text.StringBuilder();
+        var fin = 0;
+        foreach (Match m in ReTrozos.Matches(linea))
+        {
+            sb.Append(System.Net.WebUtility.HtmlEncode(linea[fin..m.Index]));
+            var clase = m.Groups.Cast<System.Text.RegularExpressions.Group>().First(g => g.Success && g.Name is ("c" or "t" or "a" or "s" or "d")).Name;
+            sb.Append($"<span class=\"k-{clase}\">").Append(System.Net.WebUtility.HtmlEncode(m.Value)).Append("</span>");
+            fin = m.Index + m.Length;
+        }
+        return (MarkupString)sb.Append(System.Net.WebUtility.HtmlEncode(linea[fin..])).ToString();
+    }
+}

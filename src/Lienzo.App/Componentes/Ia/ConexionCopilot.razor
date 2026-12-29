@@ -1,0 +1,105 @@
+@implements IDisposable
+@inject ProveedorCopilot Copilot
+@inject IJSRuntime JS
+
+@if (codigo is not null)
+{
+    <ol class="pasos-lista">
+        <li>Copia este código: <span class="codigo-github">@codigo.Codigo</span> <button type="button" class="enlace" @onclick="Copiar">@(copiado ? "Copiado" : "Copiar")</button></li>
+        <li><a href="@codigo.Direccion" target="_blank" rel="noopener">Abre GitHub</a>, pega el código y autoriza a Copilot.</li>
+        <li>Vuelve aquí. Lienzo lo detecta solo.</li>
+    </ol>
+    <p class="nota" role="status">Esperando a que lo confirmes en GitHub…</p>
+    <button type="button" class="boton" @onclick="Cancelar">Cancelar</button>
+}
+else if (permiso is not null)
+{
+    <p>La sesión de GitHub se guardará en un archivo de tu carpeta de usuario, sin cifrar. Quien pueda entrar en tu usuario de este equipo podría usarla.</p>
+    <div class="acciones">
+        <button type="button" class="boton principal" @onclick="@(() => permiso.TrySetResult(true))">Guardar la sesión</button>
+        <button type="button" class="boton" @onclick="@(() => permiso.TrySetResult(false))">No guardar</button>
+    </div>
+}
+else if (trabajando || estado is null) { <p class="nota" role="status">@(texto ?? "Comprobando Copilot…")</p> }
+else if (estado.Lista)
+{
+    <p class="nota bien"><RadzenIcon Icon="check_circle" />Conectado como @estado.Cuenta.</p>
+    <ElegirModelo Proveedor="Copilot" />
+    <button type="button" class="enlace" @onclick="Salir">Cerrar sesión de GitHub en Lienzo</button>
+}
+else if (estado.FaltaInstalar)
+{
+    <p>@estado.Problema Instálala desde un terminal@(OperatingSystem.IsWindows() ? " con una de estas órdenes" : ""):</p>
+    @if (OperatingSystem.IsWindows()) { <pre class="orden"><code>@BuscadorCopilot.ComoInstalar</code></pre> }
+    <pre class="orden"><code>@BuscadorCopilot.ComoInstalarNpm</code></pre>
+    <button type="button" class="boton principal" @onclick="Comprobar">Ya la he instalado</button>
+}
+else
+{
+    @if (estado.Problema is not null) { <p class="error" role="alert">@estado.Problema</p> }
+    <div class="acciones">
+        <button type="button" class="boton principal" @onclick="Entrar">Iniciar sesión con GitHub</button>
+        @if (estado.Problema is not null) { <button type="button" class="boton" @onclick="Comprobar">Comprobar otra vez</button> }
+    </div>
+    <p class="nota">Necesitas una cuenta de GitHub con Copilot; el plan gratuito sirve. La contraseña se escribe en GitHub, nunca en Lienzo.</p>
+}
+
+@code {
+    [Parameter] public EventCallback<bool> AlCambiar { get; set; }
+
+    EstadoIa? estado;
+    ProveedorCopilot.CodigoGitHub? codigo;
+    TaskCompletionSource<bool>? permiso;
+    CancellationTokenSource? cancelar;
+    bool trabajando, copiado;
+    string? texto;
+
+    protected override Task OnInitializedAsync() => Comprobar();
+
+    async Task Comprobar()
+    {
+        (trabajando, texto) = (true, null);
+        estado = await Copilot.ComprobarAsync();
+        trabajando = false;
+        await AlCambiar.InvokeAsync(estado.Lista);
+    }
+
+    async Task Entrar()
+    {
+        cancelar = new();
+        (trabajando, texto) = (true, "Pidiendo un código a GitHub…");
+        string? fallo = null;
+        try
+        {
+            await Copilot.EntrarAsync(
+                c => InvokeAsync(() => { (codigo, copiado) = (c, false); StateHasChanged(); }),
+                async () =>
+                {
+                    permiso = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                    await InvokeAsync(() => { codigo = null; StateHasChanged(); });
+                    using var _ = cancelar.Token.Register(() => permiso?.TrySetCanceled());
+                    var si = await permiso.Task;
+                    await InvokeAsync(() => { permiso = null; StateHasChanged(); });
+                    return si;
+                }, cancelar.Token);
+        }
+        catch (OperationCanceledException) { }
+        catch (ErrorIa e) { fallo = e.Message; }
+        (codigo, permiso, trabajando) = (null, null, false);
+        if (fallo is not null) estado = new(null, fallo);
+        else await Comprobar();
+    }
+
+    void Cancelar() => cancelar?.Cancel();
+
+    async Task Salir()
+    {
+        (trabajando, texto) = (true, "Cerrando sesión…");
+        try { await Copilot.SalirAsync(); } catch (ErrorIa e) { (estado, trabajando) = (new(null, e.Message), false); return; }
+        await Comprobar();
+    }
+
+    async Task Copiar() { await JS.InvokeVoidAsync("navigator.clipboard.writeText", codigo!.Codigo); copiado = true; }
+
+    public void Dispose() => cancelar?.Cancel();
+}

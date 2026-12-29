@@ -1,0 +1,27 @@
+/* Solo ayudas de edición. El aspecto de la página viene del tema de Radzen y de los estilos de cada bloque. */
+:root { --lz-marca: #d4145a; }
+html { scroll-behavior: auto; }
+#pagina { min-height: 100vh; }
+[data-bid] { cursor: default; -webkit-user-select: none; user-select: none; }
+#pagina :is(input, textarea, button, .rz-chkbox):not([data-bid]) { pointer-events: none; }
+[data-vacio] { min-height: 5.5rem; position: relative; outline: 1px dashed #8fa098; outline-offset: -1px; }
+[data-vacio]::after { content: attr(data-vacio); position: absolute; inset: 0; display: grid; place-items: center; font: 14px/1.2 system-ui, sans-serif; color: #5b6b64; pointer-events: none; }
+.lz-inicio { display: grid; place-content: center; gap: .4rem; min-height: 60vh; text-align: center; font: 16px/1.4 system-ui, sans-serif; color: #5b6b64; }
+.lz-inicio strong { font-size: 22px; font-weight: 600; color: #2b3833; }
+
+#lz-capa { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 2147483000; font: 13px/1 system-ui, sans-serif; }
+#lz-capa > * { position: absolute; box-sizing: border-box; }
+.lz-caja { pointer-events: none; border: 2px solid var(--lz-marca); }
+.lz-sobre { pointer-events: none; border: 1px solid var(--lz-marca); }
+.lz-destino { pointer-events: none; background: rgb(212 20 90 / .07); outline: 2px dashed var(--lz-marca); outline-offset: -2px; }
+.lz-linea { pointer-events: none; background: var(--lz-marca); border-radius: 2px; }
+.lz-barra { display: flex; align-items: stretch; height: 28px; background: var(--lz-marca); color: #fff; white-space: nowrap; border-radius: 3px; }
+.lz-barra span { padding: 0 10px; display: grid; place-items: center; font-weight: 600; cursor: grab; }
+.lz-barra button { all: unset; box-sizing: border-box; width: 28px; display: grid; place-items: center; cursor: pointer; font: 18px/1 "Material Symbols"; font-family: "Material Symbols"; font-feature-settings: "liga"; }
+.lz-barra button:hover { background: rgb(0 0 0 / .18); }
+.lz-barra button:focus-visible { outline: 2px solid #fff; outline-offset: -3px; }
+.lz-texto { outline: 2px solid var(--lz-marca); outline-offset: 3px; background: transparent; cursor: text; min-width: 1ch; }
+.lz-mensaje { position: fixed !important; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 12px 18px; background: #17211e; color: #fff; border-radius: 6px; font-size: 14px; }
+[hidden] { display: none !important; }
+/* Lo que cambia una propuesta de la IA. Discontinuo, para no confundirlo con la selección. */
+[data-propuesto] { outline: 3px dashed var(--lz-marca); outline-offset: -3px; }

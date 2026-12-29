@@ -1,0 +1,9 @@
+bin/
+obj/
+artifacts/
+.vs/
+.idea/
+*.user
+
+# Las webs que creas al desarrollar Lienzo son datos tuyos.
+src/Lienzo.App/proyectos/

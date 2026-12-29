@@ -1,0 +1,121 @@
+@implements IAsyncDisposable
+@inject AjustesIa Ajustes
+@inject IEnumerable<IProveedorIa> Proveedores
+@inject IJSRuntime JS
+
+<div class="ia">
+    <div class="ia-cabeza">
+        <div class="segmentos" role="group" aria-label="IA">
+            @foreach (var p in charla.Proveedores)
+            {
+                <button type="button" disabled="@charla.Ocupado" aria-pressed="@(p == charla.Elegido ? "true" : "false")" @onclick="@(() => Elegir(p))">@p.Nombre</button>
+            }
+        </div>
+        <a class="suelto" href="ajustes?volver=@Sesion.Id" title="Ajustes de IA" aria-label="Ajustes de IA"><RadzenIcon Icon="settings" /></a>
+        @if (charla.Mensajes.Count > 0) { <button type="button" class="suelto" title="Empezar otra conversación" aria-label="Empezar otra conversación" disabled="@charla.Ocupado" @onclick="charla.VaciarAsync"><RadzenIcon Icon="add_comment" /></button> }
+    </div>
+
+    <div class="ia-mensajes" @ref="lista" role="log" aria-label="Conversación">
+        @if (charla.Mensajes.Count == 0)
+        {
+            @if (estado is null) { <p class="nota">Comprobando @charla.Elegido.Nombre…</p> }
+            else if (!estado.Lista)
+            {
+                <p>@(estado.Problema ?? $"{charla.Elegido.Nombre} todavía no está conectado.")</p>
+                <a class="boton principal" href="ajustes?volver=@Sesion.Id">Conectar @charla.Elegido.Nombre</a>
+            }
+            else
+            {
+                <p class="nota">Pide un cambio con tus palabras. Verás la propuesta en el lienzo antes de aplicarla.</p>
+                @foreach (var i in Ideas) { <button type="button" class="idea" @onclick="@(() => Enviar(i))">@i</button> }
+            }
+        }
+        @foreach (var m in charla.Mensajes)
+        {
+            <div class="mensaje de-@m.Voz.ToString().ToLowerInvariant()">
+                @if (m.Autor is not null) { <b>@m.Autor</b> }
+                <p>@m.Texto</p>
+                @if (m.PropuestaId is { } id && Sesion.EstadoDe(id) is { } e and not EstadoPropuesta.Pendiente) { <small>@Decision(e)</small> }
+            </div>
+        }
+        @if (charla.Ocupado) { <p class="nota pensando" role="status">@charla.Elegido.Nombre está pensando…</p> }
+        @if (Sesion.Propuesta is { } propuesta)
+        {
+            <details class="cambios" open>
+                <summary>@(propuesta.Cambios.Count == 1 ? "1 cambio propuesto" : $"{propuesta.Cambios.Count} cambios propuestos")</summary>
+                <ul>@foreach (var c in propuesta.Cambios) { <li>@c</li> }</ul>
+            </details>
+        }
+    </div>
+
+    <form class="ia-escribir" @onsubmit="@(() => Enviar(texto))">
+        @if (Sesion.Seleccionado is { } b) { <span class="ficha-sobre"><span>Sobre: @GuiaIa.Describir(b)</span><button type="button" title="Hablar de toda la página" aria-label="Hablar de toda la página" @onclick="@(() => Sesion.Seleccionar(null))"><RadzenIcon Icon="close" /></button></span> }
+        <textarea @ref="caja" aria-label="Qué quieres cambiar" placeholder="Qué quieres cambiar" rows="3" @bind="texto" @bind:event="oninput"></textarea>
+        @if (charla.Ocupado) { <button type="button" class="boton" @onclick="charla.Parar">Parar</button> }
+        else { <button type="submit" class="boton principal" disabled="@(string.IsNullOrWhiteSpace(texto) || estado is { Lista: false })">Pedir</button> }
+    </form>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Sesion Sesion { get; set; } = default!;
+
+    static readonly string[] Ideas = ["Escribe una portada más directa", "Dale más aire a la página", "Revisa el contraste y los títulos"];
+
+    AsistenteIa charla = default!;
+    EstadoIa? estado;
+    ElementReference lista, caja;
+    IJSObjectReference? modulo;
+    string? texto;
+    int vistos;
+
+    protected override async Task OnInitializedAsync()
+    {
+        charla = new(Sesion, Ajustes, Proveedores);
+        charla.Cambio += AlCambiar;
+        await Mirar();
+    }
+
+    async Task Mirar()
+    {
+        var quien = charla.Elegido;
+        estado = null;
+        var nuevo = await quien.ComprobarAsync();
+        if (quien == charla.Elegido) estado = nuevo;
+    }
+
+    async Task Elegir(IProveedorIa p) { Ajustes.Preferida = p.Clave; await Mirar(); }
+
+    async Task Enviar(string? peticion)
+    {
+        if (string.IsNullOrWhiteSpace(peticion) || charla.Ocupado || estado is not { Lista: true }) return;
+        texto = "";
+        await charla.EnviarAsync(peticion);
+        try { await caja.FocusAsync(); } catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException) { }
+    }
+
+    static string Decision(EstadoPropuesta e) => e switch { EstadoPropuesta.Aceptada => "Aceptada", EstadoPropuesta.Descartada => "Descartada", _ => "Sustituida por otra" };
+
+    void AlCambiar() => _ = InvokeAsync(StateHasChanged);
+
+    protected override async Task OnAfterRenderAsync(bool primera)
+    {
+        try
+        {
+            if (primera)
+            {
+                modulo = await JS.InvokeAsync<IJSObjectReference>("import", "./" + Assets["editor.js"]);
+                await modulo.InvokeVoidAsync("enviarConIntro", caja);
+            }
+            var ahora = charla.Mensajes.Count + (charla.Ocupado ? 1 : 0);
+            if (modulo is not null && ahora != vistos) { vistos = ahora; await modulo.InvokeVoidAsync("bajar", lista); }
+        }
+        catch (JSDisconnectedException) { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        charla.Cambio -= AlCambiar;
+        await charla.DisposeAsync();
+        try { if (modulo is not null) await modulo.DisposeAsync(); } catch (JSDisconnectedException) { }
+    }
+}

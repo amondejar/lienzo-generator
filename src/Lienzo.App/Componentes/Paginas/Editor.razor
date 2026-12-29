@@ -1,0 +1,175 @@
+@page "/editar/{Id}"
+@rendermode App.ModoSinPrevio
+@implements IAsyncDisposable
+@inject Almacen Almacen
+@inject IJSRuntime JS
+@inject NotificationService Avisos
+
+<RadzenComponents />
+@if (sesion is null)
+{
+    <PageTitle>Lienzo</PageTitle>
+    <main class="no-abre">
+        <h1>No se puede abrir este proyecto</h1>
+        <p>@(motivo ?? "No existe o se ha movido de carpeta.")</p>
+        <a href="/">Volver a los proyectos</a>
+    </main>
+    return;
+}
+<PageTitle>@sesion.Documento.Nombre - Lienzo</PageTitle>
+<div class="editor">
+    <header class="barra">
+        <div class="lado">
+            <a class="inicio" href="/" title="Proyectos" aria-label="Volver a los proyectos"><img src="icono.svg" alt="" width="28" height="28" /></a>
+            <input class="nombre" aria-label="Nombre del proyecto" value="@sesion.Documento.Nombre" maxlength="80" @onchange="CambiarNombre" />
+            <span class="guardado" role="status">@textoGuardado</span>
+        </div>
+        <div class="centro">
+            <div class="segmentos" role="group" aria-label="Tamaño de pantalla">
+                @foreach (var p in Pantallas)
+                {
+                    <button type="button" aria-pressed="@(ancho == p.Ancho ? "true" : "false")" title="@p.Nombre" aria-label="@p.Nombre" @onclick="@(() => ancho = p.Ancho)"><RadzenIcon Icon="@p.Icono" /></button>
+                }
+            </div>
+            <div class="segmentos" role="group" aria-label="Vista">
+                @foreach (var m in new[] { "Diseño", "Dividido", "Código" })
+                {
+                    <button type="button" aria-pressed="@(modo == m ? "true" : "false")" @onclick="@(() => modo = m)">@m</button>
+                }
+            </div>
+            <button type="button" class="suelto" title="Deshacer (Ctrl+Z)" aria-label="Deshacer" aria-disabled="@(sesion.PuedeDeshacer ? "false" : "true")" @onclick="@(() => Intentar(sesion.Deshacer))"><RadzenIcon Icon="undo" /></button>
+            <button type="button" class="suelto" title="Rehacer (Ctrl+Y)" aria-label="Rehacer" aria-disabled="@(sesion.PuedeRehacer ? "false" : "true")" @onclick="@(() => Intentar(sesion.Rehacer))"><RadzenIcon Icon="redo" /></button>
+        </div>
+        <div class="lado fin">
+            <a class="boton" href="vista/@Id" target="_blank" rel="noopener">Vista previa</a>
+            <RadzenSplitButton Text="Descargar proyecto" Click="Exportar" ButtonStyle="ButtonStyle.Primary">
+                <ChildContent>
+                    <RadzenSplitButtonItem Text="Descargar solo la página .razor" Value="pagina" Icon="description" />
+                    <RadzenSplitButtonItem Text="Copiar el código" Value="copiar" Icon="content_copy" />
+                </ChildContent>
+            </RadzenSplitButton>
+        </div>
+    </header>
+
+    <aside class="izquierda" aria-label="Bloques y capas">
+        <div class="pestanas" role="group" aria-label="Panel">
+            <button type="button" aria-pressed="@(!verCapas ? "true" : "false")" @onclick="@(() => verCapas = false)">Añadir</button>
+            <button type="button" aria-pressed="@(verCapas ? "true" : "false")" @onclick="@(() => verCapas = true)">Capas</button>
+        </div>
+        <div class="desplaza">
+            @if (!verCapas) { <PanelBloques AlPoner="Poner" /> }
+            else if (sesion.Visible.Raiz.Hijos.Count == 0) { <p class="nota sola">Aquí aparecerán los bloques de la página, en orden.</p> }
+            else
+            {
+                <ul class="capas">@foreach (var b in sesion.Visible.Raiz.Hijos) { <NodoCapa @key="b.Id" Bloque="b" Seleccion="@sesion.Seleccion" AlSeleccionar="sesion.Seleccionar" /> }</ul>
+            }
+        </div>
+    </aside>
+
+    <main class="trabajo @ClaseModo @(sesion.Propuesta is null ? "" : "con-propuesta")">
+        @if (sesion.Propuesta is { } propuesta) { <BarraPropuesta Sesion="sesion" Propuesta="propuesta" AlDecidir="Decidir" /> }
+        @* El lienzo sigue vivo aunque se oculte, para no recargarlo al cambiar de vista. *@
+        <div id="mesa" class="mesa">
+            <div id="regla" class="regla" aria-hidden="true"></div>
+            <div id="papel" class="papel" data-ancho="@ancho"><iframe src="lienzo/@Id" title="Lienzo de la página"></iframe></div>
+        </div>
+        @if (modo != "Diseño") { <PanelCodigo Lineas="GeneradorRazor.Generar(sesion.Visible)" Seleccion="@sesion.Seleccion" AlSeleccionar="sesion.Seleccionar" /> }
+    </main>
+
+    <aside class="derecha" aria-label="Propiedades e IA">
+        <div class="pestanas" role="group" aria-label="Panel derecho">
+            <button type="button" aria-pressed="@(verIa ? "false" : "true")" @onclick="@(() => verIa = false)">Propiedades</button>
+            <button type="button" aria-pressed="@(verIa ? "true" : "false")" @onclick="@(() => iaAbierta = verIa = true)">IA</button>
+        </div>
+        @* La conversación sigue viva aunque se mire el otro panel. *@
+        @if (iaAbierta) { <div class="panel-ia" hidden="@(!verIa)"><PanelIa Sesion="sesion" /></div> }
+        @if (!verIa) { <div class="desplaza"><PanelPropiedades Sesion="sesion" /></div> }
+    </aside>
+</div>
+
+@code {
+    [Parameter] public string Id { get; set; } = "";
+
+    static readonly (int Ancho, string Nombre, string Icono)[] Pantallas = [(0, "Ordenador", "desktop_windows"), (820, "Tableta", "tablet_mac"), (390, "Móvil", "smartphone")];
+
+    Sesion? sesion;
+    string? motivo, textoGuardado = "Guardado", seleccionVista;
+    string modo = "Diseño";
+    int ancho;
+    string ClaseModo => modo switch { "Código" => "solo-codigo", "Dividido" => "dividido", _ => "" };
+    bool verCapas, verIa, iaAbierta;
+    IJSObjectReference? modulo, puente;
+    DotNetObjectReference<Editor>? yo;
+
+    protected override void OnInitialized()
+    {
+        try { sesion = Almacen.Abrir(Id); }
+        catch (OperacionInvalida e) { motivo = e.Message; }
+        if (sesion is null) return;
+        sesion.Cambio += AlCambiar;
+        Almacen.EstadoGuardado += AlGuardar;
+    }
+
+    void AlCambiar() => Repintar();
+    void AlGuardar(string id) { if (id == Id) Repintar(); }
+
+    void Repintar() => _ = InvokeAsync(() =>
+    {
+        var (guardado, error) = Almacen.Estado(Id);
+        textoGuardado = error is not null ? "No se pudo guardar: " + error : guardado ? "Guardado" : "Guardando…";
+        StateHasChanged();
+    });
+
+    protected override async Task OnAfterRenderAsync(bool primera)
+    {
+        if (sesion is null) return;
+        try
+        {
+            if (primera)
+            {
+                yo = DotNetObjectReference.Create(this);
+                modulo = await JS.InvokeAsync<IJSObjectReference>("import", "./" + Assets["editor.js"]);
+                puente = await modulo.InvokeAsync<IJSObjectReference>("iniciar", yo);
+            }
+            if (puente is null) return;
+            await puente.InvokeVoidAsync("ajustar");
+            if (modo != "Diseño" && seleccionVista != sesion.Seleccion) await puente.InvokeVoidAsync("verLinea");
+            seleccionVista = sesion.Seleccion;
+        }
+        catch (JSDisconnectedException) { }
+    }
+
+    [JSInvokable] public void Tecla(string accion) => Intentar(() => AccionesTeclado.Hacer(sesion!, accion));
+    void Poner(string clave) => Intentar(() => sesion!.PonerCerca(AccionesTeclado.CrearDesdePaleta(clave)));
+    void CambiarNombre(ChangeEventArgs e) => Intentar(() => sesion!.Ejecutar(new CambiarPagina(Nombre: (string?)e.Value ?? "")));
+
+    void Decidir((string Id, bool Si) d) => Intentar(() => { if (d.Si) sesion!.Aceptar(d.Id); else sesion!.Descartar(d.Id); });
+
+    void Intentar(Action accion)
+    {
+        try { accion(); }
+        catch (OperacionInvalida e) { Avisos.Notify(NotificationSeverity.Warning, e.Message); }
+    }
+
+    async Task Exportar(RadzenSplitButtonItem? opcion)
+    {
+        if (opcion?.Value == "copiar")
+        {
+            await puente!.InvokeVoidAsync("copiar", GeneradorRazor.Texto(sesion!.Documento));
+            Avisos.Notify(NotificationSeverity.Success, "Código copiado");
+        }
+        else await JS.InvokeVoidAsync("open", $"descargar/{Id}/{opcion?.Value ?? "proyecto"}", "_self");
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (sesion is not null) { sesion.Cambio -= AlCambiar; Almacen.EstadoGuardado -= AlGuardar; }
+        yo?.Dispose();
+        try
+        {
+            if (puente is not null) { await puente.InvokeVoidAsync("soltar"); await puente.DisposeAsync(); }
+            if (modulo is not null) await modulo.DisposeAsync();
+        }
+        catch (JSDisconnectedException) { }
+    }
+}

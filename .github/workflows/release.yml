@@ -1,0 +1,57 @@
+name: release
+
+# Publica en nuget.org al subir una etiqueta (git tag v0.1.0 y git push origin v0.1.0).
+# Usa Trusted Publishing: aquí no se guarda ninguna clave. Cómo prepararlo: docs/publicar.md
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write   # La release de GitHub
+  id-token: write   # La identificación ante nuget.org
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: La etiqueta coincide con la versión
+        run: |
+          etiqueta="${GITHUB_REF_NAME#v}"
+          version="$(grep -oP '(?<=<Version>)[^<]+' Directory.Build.props)"
+          if [ "$etiqueta" != "$version" ]; then
+            echo "::error::La etiqueta es v$etiqueta y Directory.Build.props dice $version. Cambia una de las dos y vuelve a etiquetar."
+            exit 1
+          fi
+
+      - run: dotnet build Lienzo.slnx -c Release
+      - run: dotnet run --project pruebas/Lienzo.Pruebas -c Release --no-build
+      - run: dotnet pack Lienzo.slnx -c Release --no-build -o artifacts
+      - run: dotnet run --project pruebas/Lienzo.Pruebas -c Release --no-build -- paquete artifacts
+
+      - name: Entrar en nuget.org
+        uses: NuGet/login@v1
+        id: login
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
+      # El primer intento falla si la versión ya existe, para que se vea. Al repetirlo, se salta lo que ya subió.
+      - name: Publicar en nuget.org
+        run: |
+          saltar=""
+          if [ "$GITHUB_RUN_ATTEMPT" -gt 1 ]; then saltar="--skip-duplicate"; fi
+          dotnet nuget push "artifacts/*.nupkg" --api-key "${{ steps.login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json $saltar
+
+      - name: Release de GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
+          gh release upload "$GITHUB_REF_NAME" artifacts/*.nupkg artifacts/*.snupkg --clobber

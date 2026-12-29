@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Lienzo.App\Lienzo.App.csproj" />
+  </ItemGroup>
+
+  <Target Name="CopiarPuente" AfterTargets="Build">
+    <ItemGroup><FicheroPuente Include="..\..\src\Lienzo.App\bin\$(Configuration)\$(TargetFramework)\puente\**" /></ItemGroup>
+    <Copy SourceFiles="@(FicheroPuente)" DestinationFolder="$(OutDir)puente" SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>

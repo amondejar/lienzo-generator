@@ -1,0 +1,39 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pruebas:
+    name: pruebas (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Compilar
+        run: dotnet build Lienzo.slnx -c Release
+
+      - name: Pruebas
+        run: dotnet run --project pruebas/Lienzo.Pruebas -c Release --no-build
+
+      - name: Empaquetar
+        run: dotnet pack Lienzo.slnx -c Release --no-build -o artifacts
+
+      # Instala el paquete en una carpeta temporal y lo usa: arranca, crea una web, la lee por MCP y la exporta.
+      - name: Probar el paquete instalado
+        run: dotnet run --project pruebas/Lienzo.Pruebas -c Release --no-build -- paquete artifacts

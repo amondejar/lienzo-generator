@@ -1,0 +1,79 @@
+@page "/lienzo/{Id}"
+@rendermode App.ModoSinPrevio
+@implements IAsyncDisposable
+@inject Almacen Almacen
+@inject IJSRuntime JS
+
+@if (sesion is not null)
+{
+    <main id="pagina" data-bid="@Documento.IdRaiz" data-tipo="@Documento.TipoRaiz">
+        <PintorBloques Documento="sesion.Visible" ProyectoId="@Id" Edicion="true" Marcados="@(sesion.VerAntes ? null : sesion.Propuesta?.Tocados)" />
+        @if (sesion.Visible.Raiz.Hijos.Count == 0)
+        {
+            <div class="lz-inicio"><strong>Arrastra aquí tu primera sección</strong><span>O púlsala en el panel de la izquierda.</span></div>
+        }
+    </main>
+}
+
+@code {
+    [Parameter] public string Id { get; set; } = "";
+    Sesion? sesion;
+    IJSObjectReference? modulo;
+    DotNetObjectReference<LienzoPagina>? yo;
+
+    protected override void OnInitialized()
+    {
+        try { sesion = Almacen.Abrir(Id); } catch (OperacionInvalida) { }
+        if (sesion is not null) sesion.Cambio += AlCambiar;
+    }
+
+    void AlCambiar() => _ = InvokeAsync(StateHasChanged);
+
+    protected override async Task OnAfterRenderAsync(bool primera)
+    {
+        if (sesion is null) return;
+        try
+        {
+            if (primera)
+            {
+                yo = DotNetObjectReference.Create(this);
+                modulo = await JS.InvokeAsync<IJSObjectReference>("import", "./" + Assets["lienzo.js"]);
+                await modulo.InvokeVoidAsync("iniciar", yo, Catalogo.Todos.ToDictionary(d => d.Tipo, d => new
+                {
+                    nombre = d.Nombre, texto = d.PropTexto is not null, enFila = d.EnFila,
+                    acepta = Catalogo.Todos.Where(h => Catalogo.Acepta(d.Tipo, h.Tipo) || (d.Tipo == Documento.TipoRaiz && h.Tipo != d.Tipo && h.SoloDentroDe is null)).Select(h => h.Tipo),
+                }), Catalogo.ColoresTema.Select(c => c.Valor));
+            }
+            if (modulo is not null) await modulo.InvokeVoidAsync("actualizar", sesion.Seleccion, sesion.Visible.Tema, sesion.VerAntes ? null : sesion.Propuesta?.Id);
+        }
+        catch (JSDisconnectedException) { }
+    }
+
+    [JSInvokable] public void Seleccionar(string? id) => sesion!.Seleccionar(id);
+    [JSInvokable] public string? TextoDe(string id) => sesion!.Propuesta is null && sesion.Documento.Raiz.Buscar(id) is { } b && Catalogo.De(b).PropTexto is { } p ? b.Prop(p) ?? "" : null;
+    [JSInvokable] public string? Tecla(string accion) => Intentar(() => AccionesTeclado.Hacer(sesion!, accion));
+    [JSInvokable] public string? PonerNuevo(string clave, string padre, int posicion) => Intentar(() => sesion!.Poner(AccionesTeclado.CrearDesdePaleta(clave), padre, posicion));
+    [JSInvokable] public string? Llevar(string id, string padre, int posicion) => Intentar(() => sesion!.Llevar(id, padre, posicion));
+
+    [JSInvokable] public string? EscribirTexto(string id, string texto) => Intentar(() =>
+    {
+        if (sesion!.Documento.Raiz.Buscar(id) is not { } b || Catalogo.De(b).PropTexto is not { } p) return;
+        texto = texto.ReplaceLineEndings("\n").TrimEnd('\n');
+        if (b.Tipo is not ("Titulo" or "Texto" or "Aviso")) texto = texto.Replace('\n', ' ');
+        if ((b.Prop(p) ?? "") != texto) sesion.Ejecutar(new CambiarPropiedad(id, p, texto));
+    });
+
+    /// <summary>Devuelve el motivo si no se pudo, para que el lienzo lo muestre.</summary>
+    static string? Intentar(Action accion)
+    {
+        try { accion(); return null; }
+        catch (OperacionInvalida e) { return e.Message; }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (sesion is not null) sesion.Cambio -= AlCambiar;
+        yo?.Dispose();
+        try { if (modulo is not null) await modulo.DisposeAsync(); } catch (JSDisconnectedException) { }
+    }
+}

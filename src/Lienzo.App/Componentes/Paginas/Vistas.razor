@@ -1,0 +1,20 @@
+@page "/muestra/{Clave}"
+@page "/miniatura/{Id}"
+@inject Almacen Almacen
+@* Versión estática para las miniaturas del inicio: sin conexión ni interacción. *@
+@if (doc is not null)
+{
+    <main inert><PintorBloques Documento="doc" ProyectoId="@Id" /></main>
+}
+
+@code {
+    [Parameter] public string? Clave { get; set; }
+    [Parameter] public string? Id { get; set; }
+    Documento? doc;
+
+    protected override void OnInitialized()
+    {
+        try { doc = Id is not null ? Almacen.Abrir(Id)?.Documento : Plantillas.Paginas.FirstOrDefault(p => p.Clave == Clave).Crear?.Invoke("Muestra"); }
+        catch (OperacionInvalida) { }
+    }
+}

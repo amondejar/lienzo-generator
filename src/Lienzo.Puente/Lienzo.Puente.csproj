@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <!-- Se arranca con «dotnet Lienzo.Puente.dll»: así el mismo paquete sirve en Windows, Mac y Linux. -->
+    <UseAppHost>false</UseAppHost>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Lienzo.Mcp\Lienzo.Mcp.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,33 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <SatelliteResourceLanguages>es</SatelliteResourceLanguages>
+
+    <!-- La única versión de Lienzo: la usan los paquetes, el comando y el servidor MCP. La etiqueta de git debe coincidir (v0.1.0). -->
+    <Version>0.1.0</Version>
+
+    <!-- Lienzo usa la Copilot CLI que tenga instalada cada persona. Su motor ocupa cientos de MB y es distinto en cada sistema:
+         no se descarga al compilar ni cabe en un paquete para todos. -->
+    <CopilotSkipCliDownload>true</CopilotSkipCliDownload>
+
+    <Authors>Lienzo</Authors>
+    <Copyright>Copyright (c) 2026 Lienzo contributors</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageTags>blazor;dotnet;web-design;visual-editor;radzen;mcp;ai</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
+    <RepositoryType>git</RepositoryType>
+    <RepositoryUrl>https://github.com/amondejar/lienzo-generator</RepositoryUrl>
+    <PackageProjectUrl>https://github.com/amondejar/lienzo-generator</PackageProjectUrl>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true'">true</ContinuousIntegrationBuild>
+
+    <!-- Solo se empaqueta lo que lo pide. -->
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+</Project>

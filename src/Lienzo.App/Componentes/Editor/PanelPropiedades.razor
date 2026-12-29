@@ -1,0 +1,114 @@
+@if (Sesion.Seleccionado is { } b)
+{
+    var def = Catalogo.De(b);
+    <header class="cabecera-panel"><RadzenIcon Icon="@def.Icono" /><h2>@def.Nombre</h2></header>
+    @if (b.Tipo is "Fila" or "Columna")
+    {
+        var fila = b.Tipo == "Fila" ? b : Sesion.Visible.Raiz.PadreDe(b.Id)!;
+        <div class="grupo">
+            <div class="campo">
+                <span class="etiqueta">Repartir en columnas iguales</span>
+                <div class="repartos">
+                    @foreach (var n in new[] { 1, 2, 3, 4 })
+                    {
+                        <button type="button" aria-pressed="@(fila.Hijos.Count == n ? "true" : "false")" aria-label="@n columnas" @onclick="@(() => Repartir(fila, n))">@for (var i = 0; i < n; i++) { <i></i> }</button>
+                    }
+                </div>
+                @if (errorReparto is not null) { <p class="error" role="alert">@errorReparto</p> }
+            </div>
+        </div>
+    }
+    @* La clave incluye el bloque: al cambiar de selección los campos empiezan limpios. *@
+    @if (def.Props.Count > 0)
+    {
+        <div class="grupo">
+            @foreach (var p in def.Props)
+            {
+                <CampoValor @key="@(b.Id + p.Nombre)" Def="p" Valor="@b.Prop(p.Nombre)" ProyectoId="@Sesion.Id" AlCambiar="@(v => Aplicar(new CambiarPropiedad(b.Id, p.Nombre, v)))" />
+            }
+        </div>
+    }
+    @if (def.Estilos.Count > 0)
+    {
+        <div class="grupo">
+            <h3>Estilo</h3>
+            @foreach (var p in def.Estilos)
+            {
+                <CampoValor @key="@(b.Id + "/" + p.Nombre)" Def="p" Valor="@b.Estilos.GetValueOrDefault(p.Nombre)" ProyectoId="@Sesion.Id" AlCambiar="@(v => Aplicar(new CambiarEstilo(b.Id, p.Nombre, v)))" />
+            }
+        </div>
+    }
+}
+else
+{
+    var d = Sesion.Visible;
+    <header class="cabecera-panel"><RadzenIcon Icon="web" /><h2>Página</h2></header>
+    <div class="grupo">
+        <h3>Tema</h3>
+        <div class="temas">
+            @foreach (var t in Catalogo.Temas)
+            {
+                var radzen = Radzen.Themes.All.First(x => x.Value == t.Valor);
+                <button type="button" aria-pressed="@(d.Tema == t.Valor ? "true" : "false")" @onclick="@(() => Aplicar(new CambiarPagina(Tema: t.Valor)))">
+                    <i style="background: linear-gradient(90deg, @radzen.Primary 0 34%, @radzen.Secondary 34% 67%, @radzen.Base 67%)"></i>@t.Nombre
+                </button>
+            }
+        </div>
+    </div>
+    <div class="grupo">
+        <h3>Datos de la página</h3>
+        <CampoValor Def="DefTitulo" Valor="@d.Titulo" AlCambiar="@(v => Aplicar(new CambiarPagina(Titulo: v ?? "")))" />
+        <CampoValor Def="DefDescripcion" Valor="@d.Descripcion" AlCambiar="@(v => Aplicar(new CambiarPagina(Descripcion: v ?? "")))" />
+        <CampoValor Def="DefRuta" Valor="@d.Ruta" AlCambiar="@(v => Aplicar(new CambiarPagina(Ruta: v ?? "/")))" />
+    </div>
+    <div class="grupo">
+        <h3>Revisión</h3>
+        @{ var notas = Revision.Revisar(d); }
+        @if (d.Raiz.Hijos.Count == 0) { <p class="nota">Cuando haya contenido, aquí verás avisos de accesibilidad y buscadores.</p> }
+        else if (notas.Count == 0) { <p class="nota bien"><RadzenIcon Icon="check_circle" />No hay avisos.</p> }
+        else
+        {
+            <ul class="avisos">
+                @foreach (var n in notas)
+                {
+                    <li>@if (n.BloqueId is { } id) { <button type="button" @onclick="@(() => Sesion.Seleccionar(id))">@n.Mensaje</button> } else { @n.Mensaje }</li>
+                }
+            </ul>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public Sesion Sesion { get; set; } = default!;
+
+    static readonly DefValor DefTitulo = new("titulo", "Título de la pestaña", TipoValor.Texto),
+        DefDescripcion = new("descripcion", "Descripción para buscadores", TipoValor.TextoLargo),
+        DefRuta = new("ruta", "Ruta", TipoValor.Texto);
+
+    string? errorReparto;
+
+    string? Aplicar(params Operacion[] ops)
+    {
+        try { Sesion.Ejecutar(ops); return null; }
+        catch (OperacionInvalida e) { return e.Message; }
+    }
+
+    // Al reducir columnas, el contenido de las que sobran pasa a la última que queda: no se pierde nada.
+    void Repartir(Bloque fila, int n)
+    {
+        var ops = new List<Operacion>();
+        for (var i = fila.Hijos.Count; i < n; i++) ops.Add(new Insertar(fila.Id, Plantillas.Nuevo("Columna") is var c ? c with { Props = c.Props.SetItem("SizeMD", $"{12 / n}") } : c));
+        if (n < fila.Hijos.Count)
+        {
+            var ultima = fila.Hijos[n - 1];
+            var posicion = ultima.Hijos.Count;
+            foreach (var sobra in fila.Hijos.Skip(n))
+            {
+                foreach (var h in sobra.Hijos) ops.Add(new Mover(h.Id, ultima.Id, posicion++));
+                ops.Add(new Eliminar(sobra.Id));
+            }
+        }
+        foreach (var col in fila.Hijos.Take(n)) ops.Add(new CambiarPropiedad(col.Id, "SizeMD", $"{12 / n}"));
+        errorReparto = Aplicar([.. ops]);
+    }
+}

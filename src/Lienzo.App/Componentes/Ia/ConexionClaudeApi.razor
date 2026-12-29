@@ -1,0 +1,59 @@
+@inject ProveedorClaude Claude
+@inject AjustesIa Ajustes
+
+@if (trabajando) { <p class="nota" role="status">Comprobando la clave…</p> }
+else if (estado is { Lista: true })
+{
+    <p class="nota bien"><RadzenIcon Icon="check_circle" />Conectado@(Ajustes.FinalClaveClaude is { } f ? $" con la clave que termina en {f}" : "").</p>
+    <ElegirModelo Proveedor="Claude" />
+    <button type="button" class="enlace" @onclick="Quitar">Quitar la clave de este equipo</button>
+}
+else
+{
+    <form @onsubmit="Guardar" class="linea-clave">
+        <label for="clave-claude">Clave de la API</label>
+        <input id="clave-claude" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…" @bind="clave" />
+        <button type="submit" class="boton principal">Guardar y probar</button>
+    </form>
+    @if (estado?.Problema is not null)
+    {
+        <p class="error" role="alert">@estado.Problema</p>
+        @if (Ajustes.HayClaveClaude) { <div class="acciones"><button type="button" class="enlace" @onclick="Comprobar">Comprobar otra vez la clave guardada</button><button type="button" class="enlace" @onclick="Quitar">Quitarla</button></div> }
+    }
+    <p class="nota">Se crea en <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener">platform.claude.com</a>. El uso se paga aparte de tu suscripción de Claude. La clave se guarda cifrada en este equipo.</p>
+}
+
+@code {
+    [Parameter] public EventCallback<bool> AlCambiar { get; set; }
+    EstadoIa? estado;
+    bool trabajando;
+    string? clave;
+
+    protected override Task OnInitializedAsync() => Comprobar();
+
+    async Task Comprobar()
+    {
+        trabajando = Ajustes.HayClaveClaude;
+        estado = await Claude.ComprobarAsync();
+        trabajando = false;
+        await AlCambiar.InvokeAsync(estado.Lista);
+    }
+
+    async Task Guardar()
+    {
+        var nueva = clave?.Trim();
+        if (string.IsNullOrEmpty(nueva)) { estado = new(null, "Pega la clave antes de guardar."); return; }
+        trabajando = true;
+        estado = await Claude.ComprobarAsync(nueva);
+        if (estado.Lista) { Ajustes.PonerClaveClaude(nueva); clave = null; }
+        trabajando = false;
+        await AlCambiar.InvokeAsync(estado.Lista);
+    }
+
+    async Task Quitar()
+    {
+        Ajustes.PonerClaveClaude(null);
+        estado = new(null, null, FaltaEntrar: true);
+        await AlCambiar.InvokeAsync(false);
+    }
+}

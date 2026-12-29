@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <!-- Se instala como herramienta: dotnet tool install -g Lienzo.Cli -->
+    <IsPackable>true</IsPackable>
+    <PackAsTool>true</PackAsTool>
+    <PackageId>Lienzo.Cli</PackageId>
+    <ToolCommandName>lienzo</ToolCommandName>
+    <Description>Lienzo: editor visual de páginas web con Blazor. Arrastras bloques, pides cambios a Claude o a Copilot y te llevas un proyecto Blazor normal. A visual web page editor for Blazor, with AI proposals you accept or discard.</Description>
+    <!-- Al redirigir desde una página estática, Blazor ya no lanza una excepción que detenga al depurador. -->
+    <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Lienzo.Nucleo\Lienzo.Nucleo.csproj" />
+    <ProjectReference Include="..\Lienzo.Mcp\Lienzo.Mcp.csproj" />
+    <!-- El puente es otro programa: se compila a la vez y se copia al lado, en la carpeta «puente». -->
+    <ProjectReference Include="..\Lienzo.Puente\Lienzo.Puente.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishSingleFile" />
+    <PackageReference Include="Radzen.Blazor" Version="13.9.0" />
+    <PackageReference Include="Anthropic" Version="13.25.0" />
+    <PackageReference Include="Microsoft.Copilot.SDK" Version="2.0.16" />
+    <PackageReference Include="Microsoft.Extensions.AI" Version="10.11.1" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Los proyectos que creas son datos, no parte del programa. -->
+    <Content Remove="proyectos\**" />
+    <!-- Solo para desarrollar: instalado, guardaría las webs junto al programa. -->
+    <Content Update="appsettings.Development.json" CopyToPublishDirectory="Never" />
+    <Content Update="appsettings*.json" Pack="false" />
+  </ItemGroup>
+
+  <Target Name="ReunirPuente">
+    <ItemGroup><FicheroPuente Include="..\Lienzo.Puente\bin\$(Configuration)\$(TargetFramework)\*" Exclude="..\Lienzo.Puente\bin\**\*.pdb" /></ItemGroup>
+  </Target>
+  <Target Name="CopiarPuente" AfterTargets="Build" DependsOnTargets="ReunirPuente">
+    <Copy SourceFiles="@(FicheroPuente)" DestinationFolder="$(OutDir)puente" SkipUnchangedFiles="true" />
+  </Target>
+  <!-- También al publicar y al empaquetar la herramienta. -->
+  <Target Name="PublicarPuente" AfterTargets="ComputeResolvedFilesToPublishList" DependsOnTargets="ReunirPuente">
+    <ItemGroup><ResolvedFileToPublish Include="@(FicheroPuente->'%(FullPath)')" RelativePath="puente\%(FicheroPuente.Filename)%(FicheroPuente.Extension)" CopyToPublishDirectory="PreserveNewest" /></ItemGroup>
+  </Target>
+
+  <ItemGroup>
+    <None Include="..\..\AVISOS-DE-TERCEROS.md" Pack="true" PackagePath="\" Visible="false" />
+  </ItemGroup>
+
+</Project>

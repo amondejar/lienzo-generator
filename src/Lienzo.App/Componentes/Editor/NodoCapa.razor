@@ -1,0 +1,27 @@
+<li>
+    <button type="button" class="capa @(Bloque.Id == Seleccion ? "activa" : "")" style="padding-left: @(0.75 + Nivel * 0.9)rem"
+            aria-current="@(Bloque.Id == Seleccion ? "true" : null)" @onclick="@(() => AlSeleccionar.InvokeAsync(Bloque.Id))">
+        <RadzenIcon Icon="@def.Icono" /><span>@def.Nombre</span>@if (detalle is not null) { <small>@detalle</small> }
+    </button>
+    @if (Bloque.Hijos.Count > 0)
+    {
+        <ul>@foreach (var h in Bloque.Hijos) { <NodoCapa @key="h.Id" Bloque="h" Nivel="Nivel + 1" Seleccion="@Seleccion" AlSeleccionar="AlSeleccionar" /> }</ul>
+    }
+</li>
+
+@code {
+    [Parameter, EditorRequired] public Bloque Bloque { get; set; } = default!;
+    [Parameter] public int Nivel { get; set; }
+    [Parameter] public string? Seleccion { get; set; }
+    [Parameter] public EventCallback<string> AlSeleccionar { get; set; }
+    DefBloque def = default!;
+    string? detalle;
+
+    protected override void OnParametersSet()
+    {
+        def = Catalogo.De(Bloque);
+        detalle = Bloque.Prop("Text") ?? Bloque.Prop("Title") ?? Bloque.Prop("AlternateText") ?? Bloque.Prop("id")
+            ?? (Bloque.Tipo == "Seccion" ? Bloque.Recorrer().FirstOrDefault(b => b.Tipo == "Titulo")?.Prop("Text") : null);
+        if (string.IsNullOrWhiteSpace(detalle)) detalle = null;
+    }
+}

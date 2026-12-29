@@ -1,0 +1,56 @@
+@inject Almacen Almacen
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <base href="/" />
+    <link rel="icon" type="image/svg+xml" href="@Assets["icono.svg"]" />
+    @if (temaPagina is null)
+    {
+        <link rel="stylesheet" href="_content/Radzen.Blazor/css/humanistic-base.css" />
+        <link rel="stylesheet" href="@Assets["editor.css"]" />
+    }
+    else
+    {
+        <link id="tema" rel="stylesheet" href="_content/Radzen.Blazor/css/@(temaPagina)-base.css" />
+        <style>@((MarkupString)ExportadorProyecto.CssPagina)</style>
+        @if (esLienzo)
+        {
+            <link rel="stylesheet" href="@Assets["lienzo.css"]" />
+        }
+    }
+    <HeadOutlet @rendermode="ModoSinPrevio" />
+</head>
+<body>
+    <Router AppAssembly="typeof(Program).Assembly">
+        <Found Context="ruta"><RouteView RouteData="ruta" /></Found>
+    </Router>
+    <script src="@Assets["_framework/blazor.web.js"]"></script>
+    <script src="@Assets["_content/Radzen.Blazor/Radzen.Blazor.js"]"></script>
+</body>
+</html>
+
+@code {
+    public static readonly Microsoft.AspNetCore.Components.Web.InteractiveServerRenderMode ModoSinPrevio = new(prerender: false);
+
+    [CascadingParameter] HttpContext Http { get; set; } = default!;
+    string? temaPagina;
+    bool esLienzo;
+
+    // El editor lleva su propio tema; el lienzo y las vistas usan el de la página que se diseña.
+    protected override void OnInitialized()
+    {
+        var partes = Http.Request.Path.Value!.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (partes.Length < 2 || partes[0] is not ("lienzo" or "vista" or "miniatura" or "muestra")) return;
+        esLienzo = partes[0] == "lienzo";
+        try
+        {
+            temaPagina = partes[0] == "muestra"
+                ? Plantillas.Paginas.FirstOrDefault(p => p.Clave == partes[1]).Crear?.Invoke("x").Tema
+                : Almacen.Abrir(partes[1])?.Documento.Tema;
+        }
+        catch (OperacionInvalida) { }
+        temaPagina ??= "humanistic";
+    }
+}

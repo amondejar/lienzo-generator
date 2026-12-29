@@ -1,0 +1,30 @@
+@* Lo que se puede añadir. Se arrastra al lienzo o se pulsa para ponerlo junto a la selección. *@
+<div class="grupo">
+    <h2>Secciones hechas</h2>
+    <div class="lista-secciones">
+        @foreach (var s in Plantillas.Secciones)
+        {
+            <button type="button" class="ficha-seccion" draggable="true" data-paleta="seccion:@s.Clave" data-tipo="Seccion" @onclick="@(() => AlPoner.InvokeAsync($"seccion:{s.Clave}"))">
+                <RadzenIcon Icon="@s.Icono" /><span><b>@s.Nombre</b><small>@s.Descripcion</small></span>
+            </button>
+        }
+    </div>
+</div>
+@foreach (var g in Catalogo.Todos.Where(d => d.Grupo.Length > 0).GroupBy(d => d.Grupo))
+{
+    <div class="grupo">
+        <h2>@g.Key</h2>
+        <div class="rejilla-bloques">
+            @foreach (var d in g)
+            {
+                <button type="button" class="ficha-bloque" draggable="true" data-paleta="bloque:@d.Tipo" data-tipo="@d.Tipo" @onclick="@(() => AlPoner.InvokeAsync($"bloque:{d.Tipo}"))">
+                    <RadzenIcon Icon="@d.Icono" /><span>@d.Nombre</span>
+                </button>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public EventCallback<string> AlPoner { get; set; }
+}

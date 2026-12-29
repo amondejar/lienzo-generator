@@ -1,0 +1,107 @@
+@* Un campo del panel. Elige el control según el tipo de valor que declara el catálogo. *@
+<div class="campo">
+    <label id="@id-e" for="@id">@Def.Etiqueta</label>
+    @switch (Def.Tipo)
+    {
+        case TipoValor.TextoLargo:
+            <RadzenTextArea id="@id" Value="@Valor" ValueChanged="@((string? v) => Cambiar(v ?? ""))" Rows="3" />
+            break;
+        case TipoValor.Opcion or TipoValor.Medida:
+            <RadzenDropDown InputAttributes="@(new Dictionary<string, object> { ["aria-labelledby"] = id + "-e" })" Data="opciones" TextProperty="Nombre" ValueProperty="Valor" TValue="string" Value="@Valor"
+                            ValueChanged="@((string v) => Cambiar(v))" Placeholder="Por defecto" AllowClear="@(Valor is not null)" />
+            break;
+        case TipoValor.SiNo:
+            <RadzenSwitch InputAttributes="@(new Dictionary<string, object> { ["aria-labelledby"] = id + "-e" })" Value="@(Valor == "true")" ValueChanged="@((bool v) => Cambiar(v ? "true" : "false"))" />
+            break;
+        case TipoValor.Numero:
+            <RadzenNumeric id="@id" TValue="int?" Value="@(int.TryParse(Valor, out var n) ? n : null)" Min="Def.Min" Max="Def.Max" ValueChanged="@((int? v) => Cambiar(v?.ToString(CultureInfo.InvariantCulture)))" Placeholder="Automático" />
+            break;
+        case TipoValor.Icono:
+            <details class="iconos">
+                <summary>@if (string.IsNullOrEmpty(Valor)) { <span>Elegir icono</span> } else { <RadzenIcon Icon="@Valor" /><span>@Valor</span> }</summary>
+                <div>
+                    @if (!string.IsNullOrEmpty(Valor)) { <button type="button" title="Sin icono" aria-label="Sin icono" @onclick="@(() => Cambiar(null))"><RadzenIcon Icon="block" /></button> }
+                    @foreach (var i in Iconos)
+                    {
+                        <button type="button" title="@i" aria-label="@i" class="@(i == Valor ? "activo" : "")" @onclick="@(() => Cambiar(i))"><RadzenIcon Icon="@i" /></button>
+                    }
+                </div>
+                <RadzenTextBox id="@id" Value="@Valor" ValueChanged="@((string? v) => Cambiar(string.IsNullOrWhiteSpace(v) ? null : v.Trim()))" Placeholder="Otro nombre de Material Symbols" />
+            </details>
+            break;
+        case TipoValor.Color:
+            <div class="muestras" role="group" aria-labelledby="@id-e">
+                @foreach (var c in Catalogo.ColoresTema)
+                {
+                    <button type="button" title="@c.Nombre" aria-label="@c.Nombre" aria-pressed="@(c.Valor == Valor ? "true" : "false")" style="background: @c.Valor.Replace("var(--rz", "var(--pag-rz")"
+                            @onclick="@(() => Cambiar(c.Valor))"></button>
+                }
+            </div>
+            <div class="color-propio">
+                <RadzenColorPicker Value="@(Valor is { } v && !v.StartsWith("var") ? v : "")" ValueChanged="@((string v) => Cambiar(v))" ShowHSV="true" ShowRGBA="true" ShowColors="false" ShowButton="true" ButtonText="Usar color" aria-label="Color propio" />
+                <span>@(Valor is null ? "Sin color propio" : Valor.StartsWith("var") ? Catalogo.ColoresTema.FirstOrDefault(c => c.Valor == Valor)?.Nombre ?? "Color del tema" : "Color fijo")</span>
+                @if (Valor is not null) { <button type="button" class="enlace" @onclick="@(() => Cambiar(null))">Quitar</button> }
+            </div>
+            break;
+        case TipoValor.Imagen:
+            <div class="imagen">
+                @if (!string.IsNullOrEmpty(Valor)) { <img src="@(Valor.StartsWith("imagenes/") ? $"archivos/{ProyectoId}/{Valor}" : Valor)" alt="" /> }
+                <label class="subir"><RadzenIcon Icon="upload" />@(subiendo ? "Subiendo…" : string.IsNullOrEmpty(Valor) ? "Subir imagen" : "Cambiar imagen")<InputFile OnChange="Subir" accept=".png,.jpg,.jpeg,.webp,.gif,.avif" /></label>
+                <RadzenTextBox id="@id" Value="@Valor" ValueChanged="@((string? v) => Cambiar(string.IsNullOrWhiteSpace(v) ? null : v.Trim()))" Placeholder="O pega una dirección https" />
+            </div>
+            break;
+        default:
+            <RadzenTextBox id="@id" Value="@Valor" Placeholder="@Pista" ValueChanged="@((string? v) => Cambiar(Def.Tipo == TipoValor.Texto ? v ?? "" : string.IsNullOrWhiteSpace(v) ? null : v.Trim()))" />
+            break;
+    }
+    @if (error is not null) { <p class="error" role="alert">@error</p> }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public DefValor Def { get; set; } = default!;
+    [Parameter] public string? Valor { get; set; }
+    [Parameter] public string ProyectoId { get; set; } = "";
+    /// <summary>Aplica el cambio y devuelve el motivo si no se pudo.</summary>
+    [Parameter, EditorRequired] public Func<string?, string?> AlCambiar { get; set; } = default!;
+    [Inject] Almacen Almacen { get; set; } = default!;
+
+    readonly string id = "v" + Guid.NewGuid().ToString("N")[..8];
+    string? error, valorAnterior;
+    bool subiendo;
+    IEnumerable<Opcion> opciones = [];
+
+    static readonly string[] Iconos = ["star", "favorite", "check_circle", "bolt", "home", "call", "mail", "location_on", "schedule", "event", "shopping_cart", "local_shipping",
+        "payments", "sell", "person", "group", "school", "work", "build", "handyman", "restaurant", "coffee", "bakery_dining", "directions_bike", "directions_car", "flight",
+        "hotel", "pets", "spa", "fitness_center", "medical_services", "eco", "park", "palette", "photo_camera", "music_note", "code", "language", "lock", "verified",
+        "arrow_forward", "download", "search", "chat", "share", "info", "help", "lightbulb"];
+
+    string? Pista => Def.Tipo switch
+    {
+        TipoValor.Enlace => "/contacto, #carta, https://…",
+        TipoValor.Ancla => "carta",
+        _ => null,
+    };
+
+    protected override void OnParametersSet()
+    {
+        if (Valor != valorAnterior) { error = null; valorAnterior = Valor; }
+        opciones = Def.Opciones ?? [];
+        if (Valor is not null && opciones.All(o => o.Valor != Valor)) opciones = [.. opciones, new(Valor, Valor)];
+    }
+
+    void Cambiar(string? v) => error = v == Valor ? null : AlCambiar(v);
+
+    async Task Subir(InputFileChangeEventArgs e)
+    {
+        if (e.File.Size > Almacen.MaxImagen) { error = "La imagen pesa más de 10 MB. Prueba con una más ligera."; return; }
+        subiendo = true;
+        try
+        {
+            await using var s = e.File.OpenReadStream(Almacen.MaxImagen);
+            Cambiar(await Almacen.GuardarImagen(ProyectoId, e.File.Name, s));
+        }
+        catch (OperacionInvalida x) { error = x.Message; }
+        catch (IOException) { error = "No se pudo guardar la imagen. Inténtalo de nuevo."; }
+        finally { subiendo = false; }
+    }
+}

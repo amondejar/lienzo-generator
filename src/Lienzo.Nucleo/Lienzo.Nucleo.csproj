@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Description>El motor de Lienzo, sin interfaz: el modelo de página, el catálogo de bloques, las operaciones y el generador de Blazor. The engine of Lienzo: page model, block catalogue, operations and Blazor generator.</Description>
+  </PropertyGroup>
+</Project>
