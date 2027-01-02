@@ -44,6 +44,18 @@ public sealed class Sesion(string id, Documento documento, DatosWeb? datos = nul
         Cambio?.Invoke();
     }
 
+    /// <summary>El diseño que ha escrito otro programa, como un paso más del historial. Con una propuesta pendiente, no.</summary>
+    internal bool Recibir(Documento nuevo)
+    {
+        lock (candado)
+        {
+            if (Propuesta is not null) return false;
+            Avanzar(nuevo);
+        }
+        Cambio?.Invoke();
+        return true;
+    }
+
     public void Deshacer()
     {
         lock (candado)

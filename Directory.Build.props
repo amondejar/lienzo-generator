@@ -5,8 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <SatelliteResourceLanguages>es</SatelliteResourceLanguages>
 
-    <!-- La única versión de Lienzo: la usan los paquetes, el comando y el servidor MCP. La etiqueta de git debe coincidir (v0.2.0). -->
-    <Version>0.2.0</Version>
+    <!-- La única versión de Lienzo: la usan los paquetes, el comando y el servidor MCP. La etiqueta de git debe coincidir (v0.3.0). -->
+    <Version>0.3.0</Version>
 
     <!-- Lienzo usa la Copilot CLI que tenga instalada cada persona. Su motor ocupa cientos de MB y es distinto en cada sistema:
          no se descarga al compilar ni cabe en un paquete para todos. -->

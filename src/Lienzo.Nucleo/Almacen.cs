@@ -33,6 +33,7 @@ public sealed partial class Almacen(string carpeta, string? web = null) : IDispo
         public Timer Temporizador => temporizador;
         public Documento? Guardado;
         public DateTime FechaDatos;
+        public DateTime FechaDiseno;
         public bool DatosMirados;
         public string? ErrorDatos;
         public readonly Lock Escritura = new();
@@ -98,6 +99,25 @@ public sealed partial class Almacen(string carpeta, string? web = null) : IDispo
         return ErrorDatos(s.Id) is { } error ? throw new OperacionInvalida(error) : ExportadorProyecto.Escribir(web!, s.Documento, s.Datos, r => AbrirImagen(s.Id, r));
     }
 
+    /// <summary>Hace las páginas que pide un plan en la web enlazada, y escribe su código. Devuelve cuántas.</summary>
+    public int Encargar(PlanWeb plan)
+    {
+        var s = AbrirEnlazada();
+        if (ErrorDatos(s.Id) is { } error) throw new OperacionInvalida(error);
+        var antes = s.Documento.Paginas.Count();
+        s.Ejecutar(Encargo.Operaciones(s.Documento, s.Datos, plan));
+        if (abiertos.TryGetValue(s.Id, out var a)) { Guardar(a.Value); if (a.Value.Error is { } fallo) throw new IOException(fallo); }
+        Generar();
+        return s.Documento.Paginas.Count() - antes;
+    }
+
+    /// <summary>Qué páginas tiene la web enlazada y qué le falta a cada una.</summary>
+    public EstadoWeb EstadoEnlazada()
+    {
+        var s = AbrirEnlazada();
+        return Encargo.Estado(s.Documento, s.Datos, s.Id);
+    }
+
     public Sesion? Abrir(string id)
     {
         if (!ReId().IsMatch(id) || !File.Exists(Fichero(id))) return null;
@@ -120,12 +140,36 @@ public sealed partial class Almacen(string carpeta, string? web = null) : IDispo
         Abierto abierto = null!;
         abierto = new Abierto(sesion, new Timer(_ => Guardar(abierto))) { Guardado = doc };
         // El archivo de datos de una web enlazada lo puede cambiar otro programa mientras se diseña.
-        if (id == IdEnlazado) vigia ??= new Timer(_ => MirarDatos(abierto), null, 2000, 2000);
+        abierto.FechaDiseno = File.GetLastWriteTimeUtc(Fichero(id));
+        if (id == IdEnlazado) vigia ??= new Timer(_ => { MirarDiseno(abierto); MirarDatos(abierto); }, null, 2000, 2000);
         sesion.Cambio += () => { if (!ReferenceEquals(sesion.Documento, abierto.Guardado)) abierto.Temporizador.Change(500, Timeout.Infinite); };
         return abierto;
     }
 
     Timer? vigia;
+
+    /// <summary>
+    /// Otro programa también puede poner páginas en la web enlazada (lienzo --crear): se enseñan sin cerrar el editor, como un
+    /// paso más que se puede deshacer. Si aquí hay algo sin guardar, manda lo de aquí.
+    /// </summary>
+    void MirarDiseno(Abierto a)
+    {
+        lock (a.Escritura)
+        {
+            var fichero = Fichero(a.Sesion.Id);
+            if (a.Cerrado || !File.Exists(fichero) || File.GetLastWriteTimeUtc(fichero) is var fecha && fecha == a.FechaDiseno) return;
+            if (!ReferenceEquals(a.Sesion.Documento, a.Guardado)) return;
+            try
+            {
+                var doc = Conversor.Leer(File.ReadAllBytes(fichero));
+                Motor.Validar(doc);
+                a.FechaDiseno = File.GetLastWriteTimeUtc(fichero);
+                a.Guardado = doc;
+                if (!a.Sesion.Recibir(doc)) a.Guardado = a.Sesion.Documento;
+            }
+            catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException or OperacionInvalida or IOException or UnauthorizedAccessException) { /* A medio escribir, o dañado: se sigue con lo de aquí. */ }
+        }
+    }
 
     /// <summary>Lee datos.json si ha cambiado. Si no es válido, se sigue con los de antes y se dice por qué.</summary>
     void MirarDatos(Abierto a)
@@ -166,7 +210,7 @@ public sealed partial class Almacen(string carpeta, string? web = null) : IDispo
         {
             var doc = a.Sesion.Documento;
             if (a.Cerrado || ReferenceEquals(doc, a.Guardado)) return;
-            try { Escribir(a.Sesion.Id, doc); a.Guardado = doc; a.Error = null; }
+            try { Escribir(a.Sesion.Id, doc); a.Guardado = doc; a.FechaDiseno = File.GetLastWriteTimeUtc(Fichero(a.Sesion.Id)); a.Error = null; }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { a.Error = e.Message; }
         }
         EstadoGuardado?.Invoke(a.Sesion.Id);

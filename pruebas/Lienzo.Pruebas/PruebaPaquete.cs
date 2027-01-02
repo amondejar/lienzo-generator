@@ -88,6 +88,10 @@ static class PruebaPaquete
         await File.WriteAllBytesAsync(Path.Combine(web, "diseno", "proyecto.json"), System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(plantilla.Crear("Tienda"), Documento.Json));
         await Orden(programa, ["--web", web, "--generar"], carpeta);
         Comprobar("Generar otra vez no cambia nada", (await Orden(programa, ["--web", web, "--generar"], carpeta)).Contains("ya estaba al día"));
+        var plan = Path.Combine(carpeta, "plan.json");
+        await File.WriteAllTextAsync(plan, """{"version":1,"grupos":[{"datos":"Catalog.Product","titulo":"Aceites"}]}""");
+        await Orden(programa, ["--web", web, "--crear", plan], carpeta);
+        Comprobar("Dice en JSON qué páginas tiene una web", (await Orden(programa, ["--web", web, "--paginas"], carpeta)).Contains("\"ruta\": \"/productos/{id}\""));
         await Orden("dotnet", ["build"], web);
         Comprobar("La web de una carpeta compila", true);
 

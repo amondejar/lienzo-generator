@@ -14,8 +14,8 @@
 3. Sube la etiqueta:
 
 ```
-git tag v0.2.0
-git push origin v0.2.0
+git tag v0.3.0
+git push origin v0.3.0
 ```
 
 Una versión publicada en nuget.org no se puede borrar ni volver a subir, solo ocultar. Tarda unos minutos en aparecer.

@@ -293,6 +293,67 @@ Prueba("Las páginas de cualquier entidad salen hechas y sin avisos de datos", (
     Igual("/,/productos,/productos/{id},/pedidos,/pedidos/{id},/pedidos/crear", string.Join(",", s.Documento.Paginas.Select(p => p.Prop("Ruta"))));
     foreach (var p in s.Documento.Paginas.Skip(1)) Igual("", string.Join(" ", Revision.Revisar(s.Documento, datos, p).Select(n => n.Mensaje).Where(m => !m.Contains("buscadores") && !m.Contains("Ningún enlace"))));
 });
+Prueba("Un plan hace sus páginas de una vez, con sus nombres, en el menú y enlazadas", () =>
+{
+    var datos = Tienda();
+    var s = new Sesion("x", Plantillas.Primera("Tienda", datos), datos);
+    var plan = PlanWeb.Leer("""
+        {"version":1,"inicio":{"titulo":"Todo para tu casa","texto":"Elige, pide y recíbelo mañana.","boton":"Orders.Order"},"grupos":[
+          {"datos":"Catalog.Product","titulo":"Productos"},
+          {"datos":"Orders.Order","titulo":"Mis pedidos","detalle":"Pedido {number}","crear":"Nuevo pedido","vacio":"Aún no has pedido nada.","tarjeta":["number","total"],"ocultos":["address"],"antes":"Catalog.Product","avisoAntes":"Mira antes los productos."}]}
+        """u8.ToArray());
+    var ops = Encargo.Operaciones(s.Documento, datos, plan);
+    s.Ejecutar(ops);
+    Igual("/,/productos,/productos/{id},/mis-pedidos,/mis-pedidos/{id},/nuevo-pedido", string.Join(",", s.Documento.Paginas.Select(p => p.Prop("Ruta"))));
+    Igual("Productos>/productos Mis pedidos>/mis-pedidos", string.Join(" ", s.Documento.ZonaCabecera.Recorrer().Where(b => b.Tipo == "Enlace").Select(b => $"{b.Prop("Text")}>{b.Prop("Path")}")));
+    Igual("Sesion", s.Documento.Raiz.PadreDe(s.Documento.ZonaCabecera.Recorrer().First(b => b.Tipo == "Enlace").Id)!.Hijos[^1].Tipo);
+    var estado = Encargo.Estado(s.Documento, datos, "x");
+    Igual("", string.Join(" ", estado.Paginas.SelectMany(p => p.Avisos)));
+    Igual("False False False True True True", string.Join(" ", estado.Paginas.Select(p => p.SoloSesion)));
+    Igual("crear", estado.Paginas[^1].Datos.Single().Uso);
+    Igual("Cada producto", estado.Paginas[2].Nombre);
+    var web = Todo(s.Documento, datos);
+    foreach (var esperado in new[] { "\"Pedido \" + Ver(order.Number)", "Mira antes los productos.", "\"/mis-pedidos/\" + EnEnlace(crearOrderRespuesta.Id ?? \"\")", "Aún no has pedido nada." }) Cierto(web.Contains(esperado), $"Falta: {esperado}");
+    // Lo oculto no se enseña, pero lo obligatorio se pide.
+    Cierto(!s.Documento.PaginaConRuta("/mis-pedidos/{id}")!.Recorrer().Any(b => b.Prop("Text")?.Contains("{address}") == true), "Se enseña un dato oculto.");
+    Cierto(s.Documento.Paginas.Last().Recorrer().Any(b => b.Prop("Dato") == "address"), "Falta un dato obligatorio.");
+    // Repetirlo no repite nada, y se deshace de una vez.
+    Igual(0, Encargo.Operaciones(s.Documento, datos, plan).Count);
+    s.Deshacer();
+    Igual(1, s.Documento.Paginas.Count());
+    // Lo escrito por la persona no se pisa; lo de ejemplo se dice.
+    Cierto(Encargo.Estado(s.Documento, datos, "x").Paginas[0].Avisos.Any(a => a.Contains("texto de ejemplo")), "No avisa de los textos de ejemplo.");
+    var titulo = Pagina(s).Recorrer().First(b => b.Tipo == "Titulo");
+    s.Ejecutar(new CambiarPropiedad(titulo.Id, "Text", "Mi título"));
+    s.Ejecutar(Encargo.Operaciones(s.Documento, datos, plan));
+    Igual("Mi título", s.Documento.Raiz.Buscar(titulo.Id)!.Prop("Text"));
+    Rechaza(() => Encargo.Operaciones(s.Documento, datos, new PlanWeb(1, Grupos: [new("No.Existe", "X")])));
+    Rechaza(() => PlanWeb.Leer("{\"version\":9}"u8.ToArray()));
+    Rechaza(() => PlanWeb.Leer("{\"version\":1,\"grupos\":[{}]}"u8.ToArray()));
+});
+Prueba("Las páginas que pone otro programa aparecen en el editor abierto, y se pueden deshacer", () =>
+{
+    var raiz = Directory.CreateTempSubdirectory("lienzo-").FullName;
+    var web = Path.Combine(raiz, "Tienda.Web");
+    Directory.CreateDirectory(Path.Combine(web, "diseno"));
+    File.WriteAllBytes(Path.Combine(web, "diseno", "datos.json"), Plantillas.DatosTienda());
+    using (var editor = new Almacen(Path.Combine(raiz, "otras"), web))
+    {
+        editor.Generar();
+        var s = editor.AbrirEnlazada();
+        var plan = new PlanWeb(1, Grupos: [new("Catalog.Product", "Productos")]);
+        using (var otro = new Almacen(Path.Combine(raiz, "otras"), web)) { Igual(2, otro.Encargar(plan)); Igual(0, otro.Encargar(plan)); }
+        for (var i = 0; i < 80 && s.Documento.Paginas.Count() == 1; i++) Thread.Sleep(100);
+        Igual(3, s.Documento.Paginas.Count());
+        // Y al guardar desde el editor siguen ahí.
+        s.NuevaPagina("Contacto");
+        for (var i = 0; i < 80 && !File.Exists(Path.Combine(web, "Lienzo", "Paginas", "ContactoPagina.razor")); i++) Thread.Sleep(100);
+        Igual("/,/productos,/productos/{id},/contacto", string.Join(",", editor.EstadoEnlazada().Paginas.Select(p => p.Ruta)));
+        s.Deshacer(); s.Deshacer();
+        Igual(1, s.Documento.Paginas.Count());
+    }
+    Directory.Delete(raiz, recursive: true);
+});
 Prueba("Un texto o un dato raro no se sale de su sitio en el código", () =>
 {
     var malo = "\"; } */ @{ System.IO.File.Delete(\"x\"); } </a>\n{number}";

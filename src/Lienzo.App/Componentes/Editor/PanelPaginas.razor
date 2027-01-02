@@ -5,7 +5,8 @@
         {
             <li @key="p.Id" class="@(p.Id == Sesion.Pagina.Id ? "activa" : "")">
                 <button type="button" class="pagina" aria-current="@(p.Id == Sesion.Pagina.Id ? "page" : null)" @onclick="@(() => Sesion.VerPagina(p.Id))">
-                    <RadzenIcon Icon="@(p.Prop("SoloSesion") == "true" ? "lock" : "web")" /><span><b>@p.Prop("Titulo")</b><small>@p.Prop("Ruta")</small></span>
+                    <RadzenIcon Icon="@(p.Prop("SoloSesion") == "true" ? "lock" : "web")" /><span><b>@Encargo.NombreDe(Sesion.Datos, p)</b><small>@p.Prop("Ruta")</small></span>
+                    @if (Revision.Revisar(Sesion.Visible, Sesion.Datos, p).Count is > 0 and var n) { <span class="por-hacer" title="@(n == 1 ? "1 aviso: mira «Revisión», a la derecha" : $"{n} avisos: mira «Revisión», a la derecha")">@n</span> }
                 </button>
                 @if (p.Id == Sesion.Pagina.Id)
                 {

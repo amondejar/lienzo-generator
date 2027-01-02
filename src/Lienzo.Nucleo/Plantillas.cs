@@ -6,6 +6,13 @@ public sealed record Plantilla(string Clave, string Nombre, string Icono, string
 public static class Plantillas
 {
     const string Centrado = "max(1.5rem, calc((100% - 70rem) / 2))", Estrecho = "max(1.5rem, calc((100% - 44rem) / 2))";
+    public const string TituloDeEjemplo = "Di en una frase qué ofreces", TextoDeEjemplo = "Añade aquí el detalle que ayuda a decidirse.";
+    /// <summary>Textos que están para sustituirlos: si siguen en la web, se avisa.</summary>
+    public static readonly IReadOnlySet<string> DeEjemplo = new HashSet<string>
+    {
+        TituloDeEjemplo, TextoDeEjemplo, "Explícalo en una o dos frases.", "Primer servicio", "Segundo servicio", "Tercer servicio", "Cuenta tu historia",
+        "Quién eres, desde cuándo y por qué lo haces así.", "Escribe un título", "Haz doble clic para escribir aquí.", "Tu marca", "Tu marca. Calle Ejemplo 1, tu ciudad.",
+    };
     const string Principal = "var(--rz-primary)", Suave = "var(--rz-body-background-color)", Papel = "var(--rz-base-background-color)";
 
     static Bloque B(string tipo, (string, string)[]? props = null, (string, string)[]? estilos = null, params Bloque[] hijos) =>
@@ -82,8 +89,8 @@ public static class Plantillas
     [
         new("cabecera", "Cabecera", "toolbar", "Nombre y menú", () => Cabecera("Tu marca", ("Servicios", "#servicios"), ("Contacto", "#contacto"))),
         new("portada", "Portada", "featured_video", "Título grande, texto y botón", () => Seccion(null, "9rem", Suave, "Center",
-            Titulo("Di en una frase qué ofreces", "DisplayH2", "H1", "Center"),
-            Texto("Añade aquí el detalle que ayuda a decidirse.", "Subtitle1", "Center", ancho: "42rem"),
+            Titulo(TituloDeEjemplo, "DisplayH2", "H1", "Center"),
+            Texto(TextoDeEjemplo, "Subtitle1", "Center", ancho: "42rem"),
             Boton("Empezar", "#contacto"))),
         new("tarjetas", "Tres tarjetas", "view_week", "Servicios o ventajas", () => Seccion("servicios", "6rem", null, "Normal",
             Titulo("Qué hacemos"),
@@ -101,7 +108,7 @@ public static class Plantillas
     /// <summary>Con lo que empieza una web enlazada a una carpeta: cabecera, portada y pie.</summary>
     public static Documento Primera(string nombre, DatosWeb datos) => Documento.Con(nombre, "standard",
         [Seccion(null, "0.75rem", null, "Normal", Grupo("SpaceBetween", [Titulo(nombre, "H5", "H2"), .. datos.ConSesion ? new[] { Nuevo("Sesion") } : []]))],
-        [Pagina(nombre, "/", "", Seccion(null, "9rem", Suave, "Center", Titulo("Di en una frase qué ofreces", "DisplayH2", "H1", "Center"), Texto("Añade aquí el detalle que ayuda a decidirse.", "Subtitle1", "Center", ancho: "42rem")))],
+        [Pagina(nombre, "/", "", Seccion(null, "9rem", Suave, "Center", Titulo(TituloDeEjemplo, "DisplayH2", "H1", "Center"), Texto(TextoDeEjemplo, "Subtitle1", "Center", ancho: "42rem")))],
         [Pie(nombre)]);
 
     /// <param name="Datos">Los servicios de ejemplo con los que se diseña, o null si no usa datos.</param>
@@ -220,7 +227,7 @@ public static class Plantillas
         .. accion == "borrar" ? new[] { ("Preguntar", "¿Seguro que quieres borrarlo?") } : []]);
 
     /// <param name="accion">«crear», «cambiar» o el nombre de una operación.</param>
-    public static Bloque FormularioDe(DatosWeb datos, string clave, string accion, string? alTerminar = null)
+    public static Bloque FormularioDe(DatosWeb datos, string clave, string accion, string? alTerminar = null, string? boton = null)
     {
         var e = Exigir(datos, clave);
         var op = e.Operacion(accion);
@@ -229,7 +236,7 @@ public static class Plantillas
             // Lo que ya se sabe al crear no se pregunta.
             && (accion != "crear" || c.Inicial is null && (c.DeSesion is null || !datos.ConSesion)));
         return B("Formulario", [("Datos", clave), ("Accion", accion), ("Gap", "1rem"), .. alTerminar is null ? [] : new[] { ("AlTerminar", alTerminar) }], null,
-            [.. campos.Select(CampoDe), Enviar(op?.Nombrada ?? (accion == "crear" ? "Guardar" : "Guardar los cambios"))]);
+            [.. campos.Select(CampoDe), Enviar(boton ?? op?.Nombrada ?? (accion == "crear" ? "Guardar" : "Guardar los cambios"))]);
     }
 
     public static Bloque CampoDe(CampoDatos c) => Campo(c.Tipo switch
@@ -254,6 +261,60 @@ public static class Plantillas
             Titulo($"Crear: {e.Nombrada}", nivel: "H1"), FormularioDe(datos, clave, "crear", ficha))));
         return datos.ConSesion && !e.Publica ? [.. paginas.Select(SoloSesion)] : crear is not null && datos.ConSesion ? [paginas[0], paginas[1], SoloSesion(paginas[2])] : paginas;
     }
+
+    // Lo que se hace con un encargo (PlanWeb).
+
+    internal static Bloque EnlaceA(string texto, string ruta) => B("Enlace", [("Text", texto), ("Path", ruta)]);
+    internal static Bloque BotonA(string texto, string ruta) => Boton(texto, ruta);
+    internal static Bloque GrupoDeMenu(IEnumerable<Bloque> enlaces) => Grupo("End", [.. enlaces]);
+    internal static Bloque SeccionDeMenu(IEnumerable<Bloque> enlaces) => Seccion(null, "0.75rem", null, "Normal", GrupoDeMenu(enlaces));
+
+    /// <summary>Las páginas de un grupo del plan, con los nombres que dice, enlazadas entre ellas.</summary>
+    internal static IReadOnlyList<Bloque> PaginasDelGrupo(DatosWeb datos, GrupoPlan g, string lista, string ficha, string? crear, string? antes)
+    {
+        var e = Exigir(datos, g.Datos);
+        bool SeVe(CampoDatos c) => !(g.Ocultos ?? []).Contains(c.Nombre, StringComparer.OrdinalIgnoreCase);
+        var tarjeta = (g.Tarjeta ?? []).Select(e.Campo).OfType<CampoDatos>().Where(c => c.Tipo != TipoDato.Otro).ToList();
+        if (tarjeta.Count == 0) tarjeta = [.. new[] { e.CampoTitulo }.OfType<CampoDatos>(), .. ParaEnsenar(e).Where(SeVe).Take(3)];
+        string Solo(CampoDatos c) => $"{{{c.Nombre}}}";
+        var detalle = g.Detalle ?? Hueco(e);
+        var paginas = new List<Bloque>
+        {
+            Pagina(g.Titulo, lista, e.Publica ? g.Titulo : "", Seccion(null, "4rem", null, "Normal",
+            [
+                Titulo(g.Titulo, nivel: "H1"), .. crear is null ? [] : new[] { Boton(g.Crear!, crear, icono: "add") },
+                B("Lista", [("Datos", g.Datos), ("Columnas", $"{Math.Clamp(g.Columnas, 1, 4)}"), ("Gap", "1rem"), ("SinDatos", g.Vacio ?? "Todavía no hay nada."), .. e.Buscar && e.Publica ? [("Buscar", "true")] : Array.Empty<(string, string)>()], null,
+                    Tarjeta([Titulo(tarjeta.Count > 0 ? Solo(tarjeta[0]) : e.Nombrada, "H5", "H2"), .. tarjeta.Skip(1).Select(Resumen), EnlaceA("Ver", ficha)])),
+            ])),
+            Pagina(detalle, ficha, "", Seccion(null, "4rem", null, "Normal", EnlaceA("← " + g.Titulo, lista), B("Ficha", [("Datos", g.Datos), ("Gap", "1rem")], null,
+            [
+                Titulo(detalle, "DisplayH4", "H1"),
+                .. Huecos.Visibles(e).Where(c => SeVe(c) && (c != e.CampoTitulo || g.Detalle is not null) && (c.Tipo != TipoDato.Id || c.Referencia is not null)).Select(c => Texto($"{c.Nombrado}: {Solo(c)}")),
+                .. e.Operaciones!.Where(o => !o.Campos.Any(c => c.Obligatorio) && (g.Operaciones is null || g.Operaciones.Contains(o.Nombre, StringComparer.OrdinalIgnoreCase))).Select(o => OperacionDe(o.Nombre, o.Nombrada)),
+                .. g.Cambiar is { Length: > 0 } cambiar && e.Acciones!.Contains("cambiar") ? new[] { Titulo(cambiar, "H5", "H2"), SoloLoSuyo(FormularioDe(datos, g.Datos, "cambiar"), g, e) } : [],
+            ]))),
+        };
+        if (crear is not null) paginas.Add(Pagina(g.Crear!, crear, datos.ConSesion ? "" : g.Crear!, B("Seccion", [("AlignItems", "Normal"), ("Gap", "1rem")], [("padding-block", "4rem"), ("padding-inline", Estrecho)],
+        [
+            Titulo(g.Crear!, nivel: "H1"),
+            .. antes is null ? [] : new[] { Grupo("Normal", Texto(g.AvisoAntes ?? "¿Es la primera vez? Antes hacen falta tus datos."), EnlaceA("Rellenarlos", antes)) },
+            SinOcultos(FormularioDe(datos, g.Datos, "crear", ficha, g.Crear!.Contains(' ') ? null : g.Crear), g, e),
+        ])));
+        return datos.ConSesion && !e.Publica ? [.. paginas.Select(SoloSesion)] : crear is not null && datos.ConSesion ? [paginas[0], paginas[1], SoloSesion(paginas[2])] : paginas;
+    }
+
+    /// <summary>Al cambiar algo, lo que no se pide se queda como estaba: ni de quién es, ni su estado, ni lo oculto.</summary>
+    static Bloque SoloLoSuyo(Bloque formulario, GrupoPlan g, EntidadDatos e) => formulario with
+    {
+        Hijos = [.. formulario.Hijos.Where(h => h.Prop("Dato") is not { } d || !(g.Ocultos ?? []).Contains(d, StringComparer.OrdinalIgnoreCase) && e.Campo(d) is { DeSesion: null, Inicial: null })],
+    };
+
+    /// <summary>Lo obligatorio que nadie más rellena se pide aunque esté oculto: sin ello, el servicio no lo aceptaría.</summary>
+    static Bloque SinOcultos(Bloque formulario, GrupoPlan g, EntidadDatos e) => formulario with
+    {
+        Hijos = [.. formulario.Hijos.Where(h => h.Prop("Dato") is not { } d || !(g.Ocultos ?? []).Contains(d, StringComparer.OrdinalIgnoreCase)
+            || e.Campo(d) is { Obligatorio: true, DeSesion: null, Inicial: null })],
+    };
 
     /// <summary>
     /// Lo que hay que hacer cuando la persona elige de qué datos es un bloque, o qué hace: además de apuntarlo, lo deja relleno

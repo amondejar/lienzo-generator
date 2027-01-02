@@ -4,7 +4,10 @@ El orden puede cambiar. Lo hecho se quita de aquí.
 
 ## 1. Con Stratum
 
-`stratum web` creará la web de un sistema de [Stratum](https://github.com/amondejar/msg-generator): escribe `datos.json` a partir de sus servicios, la arranca con el resto y la pone detrás del gateway. Desde el Studio se abre Lienzo en su ventana. Se hace en Stratum: él depende de Lienzo, nunca al revés.
+[Stratum](https://github.com/amondejar/msg-generator) depende de Lienzo, nunca al revés: escribe `datos.json` a partir de sus servicios y pide las páginas con un [plan](plan.md). Falta:
+
+- Ver datos de verdad en el lienzo cuando el sistema está en marcha.
+- Cuando los datos cambian, ofrecer el arreglo de cada página: el campo nuevo, el que ya no está.
 
 Después, leer también un OpenAPI, para servicios que no sean de Stratum.
 

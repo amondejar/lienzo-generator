@@ -18,7 +18,7 @@ else
             {
                 <select id="@Id" name="@Nombre" class="rz-textbox" required="@Obligatorio" aria-invalid="@Mal" aria-describedby="@IdFallo">
                     <option value="">Elige…</option>
-                    @foreach (var (valor, nombre) in Opciones) { <option value="@valor" selected="@(valor == Valor)">@nombre</option> }
+                    @foreach (var (valor, nombre) in Opciones) { <option value="@valor" selected="@(valor == Valor || Valor is null && Unica)">@nombre</option> }
                 </select>
             }
             else
@@ -42,6 +42,8 @@ else
     [Parameter] public IReadOnlyList<(string Valor, string Nombre)> Opciones { get; set; } = [];
     [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? Atributos { get; set; }
 
+    /// <summary>Si es obligatorio y solo hay una opción, no hay nada que elegir.</summary>
+    bool Unica => Obligatorio && Opciones.Count == 1;
     string Id => Nombre.Replace('.', '-');
     string? IdFallo => Fallo is null ? null : Id + "-fallo";
     string? Mal => Fallo is null ? null : "true";

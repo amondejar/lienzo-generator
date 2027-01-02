@@ -29,6 +29,7 @@ public static class Revision
         {
             if (b.Tipo == "Imagen" && string.IsNullOrEmpty(b.Prop("Path"))) lista.Add(new("Falta elegir una imagen.", b.Id));
             else if (b.Tipo == "Imagen" && string.IsNullOrWhiteSpace(b.Prop("AlternateText"))) lista.Add(new("Una imagen no tiene descripción.", b.Id));
+            if (b.Tipo is "Titulo" or "Texto" && b.Prop("Text") is { } escrito && Plantillas.DeEjemplo.Contains(escrito)) lista.Add(new($"«{escrito}» es un texto de ejemplo: cámbialo.", b.Id));
             if (b.Tipo is "Boton" or "Enlace" or "Operacion" && string.IsNullOrWhiteSpace(b.Prop("Text"))) lista.Add(new("Un botón o enlace no tiene texto.", b.Id));
             foreach (var enlace in new[] { b.Tipo == "Imagen" ? null : b.Prop("Path"), b.Prop("Enlace"), b.Prop("AlTerminar") }.OfType<string>()) Enlace(enlace, b);
         }

@@ -45,11 +45,19 @@
         </div>
         <div class="lado fin">
             <a class="boton" href="@RutaVista" target="_blank" rel="noopener">Vista previa</a>
-            <RadzenSplitButton Text="Descargar proyecto" Click="Exportar" ButtonStyle="ButtonStyle.Primary">
-                <ChildContent>
-                    <RadzenSplitButtonItem Text="Copiar el código de esta página" Value="copiar" Icon="content_copy" />
-                </ChildContent>
-            </RadzenSplitButton>
+            @if (Enlazada)
+            {
+                @* Su código ya está en la carpeta: no hay nada que descargar. *@
+                <span class="guardado" title="@Almacen.CarpetaWeb">El código se escribe solo en @Path.GetFileName(Almacen.CarpetaWeb!.TrimEnd('/', '\\'))</span>
+            }
+            else
+            {
+                <RadzenSplitButton Text="Descargar proyecto" Click="Exportar" ButtonStyle="ButtonStyle.Primary">
+                    <ChildContent>
+                        <RadzenSplitButtonItem Text="Copiar el código de esta página" Value="copiar" Icon="content_copy" />
+                    </ChildContent>
+                </RadzenSplitButton>
+            }
         </div>
     </header>
 
@@ -99,6 +107,9 @@
 
 @code {
     [Parameter] public string Id { get; set; } = "";
+    /// <summary>La página con la que se abre, por su id o su dirección. Otro programa puede enlazar a ella.</summary>
+    [SupplyParameterFromQuery(Name = "pagina")] public string? Inicial { get; set; }
+    bool Enlazada => Id == Almacen.IdEnlazado;
 
     static readonly (int Ancho, string Nombre, string Icono)[] Pantallas = [(0, "Ordenador", "desktop_windows"), (820, "Tableta", "tablet_mac"), (390, "Móvil", "smartphone")];
 
@@ -120,6 +131,9 @@
         try { sesion = Almacen.Abrir(Id); }
         catch (OperacionInvalida e) { motivo = e.Message; }
         if (sesion is null) return;
+        if (Inicial is not null && sesion.Documento.Paginas.FirstOrDefault(p => p.Id == Inicial || p.Prop("Ruta") == Inicial) is { } pedida) sesion.VerPagina(pedida.Id);
+        // En una web que ya tiene sus páginas, se empieza por ellas.
+        if (Enlazada && sesion.Documento.Paginas.Count() > 1) panel = "Páginas";
         sesion.Cambio += AlCambiar;
         Almacen.EstadoGuardado += AlGuardar;
     }

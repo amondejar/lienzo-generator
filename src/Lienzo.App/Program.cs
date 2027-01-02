@@ -17,11 +17,23 @@ catch (OperacionInvalida e) { Console.Error.WriteLine(e.Message); return 1; }
 if (opciones.Ayuda) { Console.WriteLine(Opciones.Texto); return 0; }
 if (opciones.Version) { Console.WriteLine(VersionLienzo.Actual); return 0; }
 
-if (opciones.Generar)
+if (opciones.Generar || opciones.Paginas || opciones.Crear is not null)
 {
     try
     {
         using var generador = new Almacen(opciones.Carpeta ?? Opciones.CarpetaPorDefecto, opciones.Web);
+        if (opciones.Crear is { } encargo)
+        {
+            var hechas = generador.Encargar(PlanWeb.Leer(File.ReadAllBytes(encargo)));
+            if (!opciones.Paginas) { Console.WriteLine(hechas == 1 ? "1 página nueva." : $"{hechas} páginas nuevas."); return 0; }
+        }
+        if (opciones.Paginas)
+        {
+            // Lo lee otro programa: siempre en UTF-8, también en Windows.
+            using var salida = Console.OpenStandardOutput();
+            salida.Write(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(generador.EstadoEnlazada(), Documento.Json));
+            return 0;
+        }
         var cambios = generador.Generar();
         foreach (var c in cambios) Console.WriteLine($"  {c}");
         Console.WriteLine(cambios.Count == 0 ? "La web ya estaba al día." : $"{cambios.Count} archivos al día en {opciones.Web}");
@@ -120,7 +132,7 @@ var inicio = direccion;
 if (almacenWebs.CarpetaWeb is { } carpetaWeb)
 {
     Console.WriteLine($"  La web de {carpetaWeb}");
-    inicio = $"{direccion}/editar/{almacenWebs.IdEnlazado}";
+    inicio = $"{direccion}/editar/{almacenWebs.IdEnlazado}{(opciones.Pagina is { } cual ? "?pagina=" + Uri.EscapeDataString(cual) : "")}";
     try
     {
         almacenWebs.Generar();

@@ -22,6 +22,9 @@ Se abre en `http://localhost:5080` y guarda tus webs en `Documentos/Lienzo`. Par
 | `--carpeta <ruta>` | Guardar las webs en otro sitio, por ejemplo en tu repositorio |
 | `--web <ruta>` | Diseñar la web de una carpeta de tu repositorio ([más abajo](#en-tu-repositorio)) |
 | `--web <ruta> --generar` | Escribir su código y terminar, sin abrir nada |
+| `--web <ruta> --crear <plan.json>` | Hacer de una vez las páginas que pide un [plan](docs/plan.md), enlazadas en el menú, y terminar |
+| `--web <ruta> --paginas` | Decir en JSON qué páginas hay y qué le falta a cada una |
+| `--web <ruta> --pagina <id>` | Abrir el editor en esa página (su id o su dirección) |
 | `--puerto <número>` | Usar otro puerto |
 | `--sin-navegador` | No abrir el navegador |
 

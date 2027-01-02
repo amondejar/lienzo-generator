@@ -69,6 +69,7 @@ button.boton { background: var(--papel); cursor: pointer; }
 
 .zona { font-size: 13px; font-weight: 600; color: var(--tinta-suave); padding: 12px 14px 2px; }
 .zona + .nota.sola { padding: 4px 14px 10px; }
+.por-hacer { margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 10px; background: #b3541e; color: #fff; font-size: 12px; line-height: 20px; text-align: center; }
 .ver-pagina { height: 32px; max-width: 190px; min-width: 0; border: 1px solid var(--raya); border-radius: 4px; background: var(--papel); font: inherit; color: inherit; padding: 0 6px; text-overflow: ellipsis; }
 .paginas { list-style: none; padding: 0; display: grid; gap: 2px; margin: 0 -8px; }
 .paginas li { border-radius: 6px; }
